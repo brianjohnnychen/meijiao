@@ -1,7 +1,7 @@
 import type { Face } from './types'
 
 // Lazy-loaded: ~10 MB of wasm + model on first use, then cached by the service worker.
-const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm'
+const WASM = import.meta.env.BASE_URL + 'wasm' // bundled, version-locked to the npm package
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task'
 
 type FL = import('@mediapipe/tasks-vision').FaceLandmarker
@@ -12,13 +12,11 @@ export function loadFaceLandmarker(): Promise<FL> {
     landmarker = (async () => {
       const { FilesetResolver, FaceLandmarker } = await import('@mediapipe/tasks-vision')
       const vision = await FilesetResolver.forVisionTasks(WASM)
-      return FaceLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' },
-        runningMode: 'IMAGE',
-        numFaces: 4,
-        outputFaceBlendshapes: false,
-        outputFacialTransformationMatrixes: false,
+      const mk = (delegate: 'GPU' | 'CPU') => FaceLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: MODEL, delegate },
+        runningMode: 'IMAGE', numFaces: 4, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false,
       })
+      try { return await mk('GPU') } catch (e) { console.warn('GPU delegate failed, using CPU', e); return mk('CPU') }
     })().catch(e => { landmarker = null; throw e })
   }
   return landmarker

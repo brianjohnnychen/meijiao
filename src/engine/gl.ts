@@ -123,11 +123,12 @@ uniform int uCount; uniform vec2 uOpC[32]; uniform float uOpR[32]; uniform vec2 
 // crop/orient: uRot (0..3), uFlip, uStraight (rad), uZoom, uCrop (x,y,w,h)
 uniform float uRot, uFlip, uStraight, uZoom; uniform vec4 uCrop;
 void main(){
-  vec2 uv = uCrop.xy + vUv*uCrop.zw;       // oriented space
+  vec2 vuv = vec2(vUv.x, 1.-vUv.y);       // screen is y-up, textures are top-down
+  vec2 uv = uCrop.xy + vuv*uCrop.zw;       // oriented space
   // undo rot90 steps
-  if(uRot > 0.5 && uRot < 1.5) uv = vec2(uv.y, 1.-uv.x);
+  if(uRot > 0.5 && uRot < 1.5) uv = vec2(1.-uv.y, uv.x);
   else if(uRot > 1.5 && uRot < 2.5) uv = vec2(1.-uv.x, 1.-uv.y);
-  else if(uRot > 2.5) uv = vec2(1.-uv.y, uv.x);
+  else if(uRot > 2.5) uv = vec2(uv.y, 1.-uv.x);
   if(uFlip > 0.5) uv.x = 1.-uv.x;
   // undo straighten
   vec2 d = (uv-0.5)*vec2(uAspect,1.) / uZoom;
@@ -192,10 +193,8 @@ export class Renderer {
   setSource(img: ImageBitmap | HTMLCanvasElement | HTMLVideoElement) {
     const gl = this.gl
     if (this.src) gl.deleteTexture(this.src)
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
     const vw = (img as HTMLVideoElement).videoWidth, vh = (img as HTMLVideoElement).videoHeight
     this.src = this.tex(img); this.srcW = vw || img.width; this.srcH = vh || img.height
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
   }
 
   setMasks(m: { A: HTMLCanvasElement; B: HTMLCanvasElement; C: HTMLCanvasElement } | null) {
@@ -203,9 +202,7 @@ export class Renderer {
     this.masks.forEach(t => t && gl.deleteTexture(t)); this.masks = [null, null, null]
     this.hasMask = !!m
     if (!m) return
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
     this.masks = [this.tex(m.A), this.tex(m.B), this.tex(m.C)]
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
   }
 
   private ensureFbos(w: number, h: number) {
@@ -273,7 +270,7 @@ export class Renderer {
     gl.uniform3fv(this.u(p, 'uLipC'), hexToRgb(m.lipstickColor)); gl.uniform3fv(this.u(p, 'uBlushC'), hexToRgb(m.blushColor)); gl.uniform3fv(this.u(p, 'uShadowC'), hexToRgb(m.eyeshadowColor))
     const bf = s.blur
     f1('uBlurMode', { none: 0, radial: 1, linear: 2, portrait: 3 }[bf.mode]); f1('uBlurAmt', k(bf.amount)); f1('uBlurSize', bf.size); f1('uBlurAngle', bf.angle)
-    gl.uniform2f(this.u(p, 'uBlurC'), bf.cx, 1 - bf.cy)
+    gl.uniform2f(this.u(p, 'uBlurC'), bf.cx, bf.cy)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
     // warp + crop to screen
     const q = this.pWarp; gl.useProgram(q)
@@ -285,14 +282,14 @@ export class Renderer {
     const n = Math.min(32, ops.length); gl.uniform1i(this.u(q, 'uCount'), n)
     if (n) {
       const C = new Float32Array(64), R = new Float32Array(32), D = new Float32Array(64), S = new Float32Array(64)
-      ops.slice(0, n).forEach((o, i) => { C[i * 2] = o.cx; C[i * 2 + 1] = 1 - o.cy; R[i] = o.r; D[i * 2] = o.dx; D[i * 2 + 1] = -o.dy; S[i * 2] = o.sx; S[i * 2 + 1] = o.sy })
+      ops.slice(0, n).forEach((o, i) => { C[i * 2] = o.cx; C[i * 2 + 1] = o.cy; R[i] = o.r; D[i * 2] = o.dx; D[i * 2 + 1] = o.dy; S[i * 2] = o.sx; S[i * 2 + 1] = o.sy })
       gl.uniform2fv(this.u(q, 'uOpC'), C); gl.uniform1fv(this.u(q, 'uOpR'), R); gl.uniform2fv(this.u(q, 'uOpD'), D); gl.uniform2fv(this.u(q, 'uOpS'), S)
     }
     const c = s.crop; const rot = ((c.rotate % 4) + 4) % 4
     const ang = c.straighten * Math.PI / 180
     const zoom = Math.abs(Math.cos(ang)) + Math.abs(Math.sin(ang)) * Math.max(W / H, H / W)
     gl.uniform1f(this.u(q, 'uRot'), rot); gl.uniform1f(this.u(q, 'uFlip'), c.flipH ? 1 : 0); gl.uniform1f(this.u(q, 'uStraight'), ang); gl.uniform1f(this.u(q, 'uZoom'), zoom)
-    gl.uniform4f(this.u(q, 'uCrop'), c.x, 1 - c.y - c.h, c.w, c.h)
+    gl.uniform4f(this.u(q, 'uCrop'), c.x, c.y, c.w, c.h)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
   }
 
