@@ -44,6 +44,7 @@ const dict = {
   // collage
   layout: ['版型', 'Layout'], border: ['邊框', 'Border'], gap: ['間距', 'Gap'], radius: ['圓角', 'Corners'], bg: ['背景', 'Background'], freeform: ['自由拼貼', 'Freeform'], swapHint: ['點兩格交換，雙指縮放', 'Tap two cells to swap, pinch to zoom'],
   exportSize: ['匯出尺寸', 'Export size'],
+  exporting: ['匯出中…', 'Exporting…'], exported: ['已匯出', 'Exported'], frameMode: ['框', 'Frame'], photoMode: ['照片', 'Photo'], discardCollage: ['離開後這個拼圖不會保留。確定離開？', 'This collage is not saved. Leave anyway?'],
   swap: ['交換', 'Swap'], swapTarget: ['點選要交換的另一格', 'Tap the cell to swap with'],
   gridHint: ['點選格子，拖曳移動，雙指縮放', 'Tap a cell · drag to pan · pinch to zoom'], freeHint: ['拖曳移動，雙指縮放與旋轉', 'Drag to move · pinch to resize · twist to rotate'],
   mosaic: ['馬賽克', 'Mosaic'], liveBeauty: ['即時美顏', 'Live beauty'], discard: ['放棄未儲存的修改？', 'Discard unsaved changes?'], deleteConfirm: ['刪除這個作品？', 'Delete this project?'],

@@ -19,9 +19,12 @@ export default function Home() {
   return (
     <div className="h-full overflow-y-auto safe-top safe-bottom">
       <header className="flex items-center justify-between px-5 pt-4 pb-2">
-        <div>
+        <div className="flex items-center gap-3">
+          <img src={import.meta.env.BASE_URL + 'icon-192.png'} alt="" className="w-11 h-11 rounded-xl" />
+          <div>
           <h1 className="font-display text-3xl leading-none tracking-wide">{lang === 'zh' ? '美蕉' : 'Meijiao'}</h1>
           <p className="text-fog text-xs mt-1">{t('tagline')}</p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')} className="h-8 px-2.5 rounded-full border border-line text-xs text-fog">{lang === 'zh' ? 'EN' : '中'}</button>

@@ -41,6 +41,8 @@ export default function Editor() {
   const [drawColor, setDrawColor] = useState('#f3b3a6'); const [drawW, setDrawW] = useState(24); const [mosaic, setMosaic] = useState(false)
   const wrap = useRef<HTMLDivElement>(null); const [box, setBox] = useState({ w: 0, h: 0 })
   const originalRef = useRef<Blob | null>(null)
+  const savedRef = useRef<string>('')
+  const isDirty = () => JSON.stringify(ed.state) !== savedRef.current
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(null), 1600) }
 
   // ---- load source ----
@@ -54,7 +56,8 @@ export default function Editor() {
       originalRef.current = file
       await ed.load(await fileToBitmap(file))
       const st = p?.project?.state as Partial<EditState> | undefined
-      if (p?.project?.kind === 'edit' && st && st.adjust) { const d = defaultState(); ed.commit({ ...d, ...st, adjust: { ...d.adjust, ...st.adjust }, beauty: { ...d.beauty, ...st.beauty }, reshape: { ...d.reshape, ...st.reshape }, makeup: { ...d.makeup, ...st.makeup }, crop: { ...d.crop, ...st.crop }, blur: { ...d.blur, ...st.blur }, frame: { ...d.frame, ...st.frame } }) }
+      if (p?.project?.kind === 'edit' && st && st.adjust) { const d = defaultState(); const merged = { ...d, ...st, adjust: { ...d.adjust, ...st.adjust }, beauty: { ...d.beauty, ...st.beauty }, reshape: { ...d.reshape, ...st.reshape }, makeup: { ...d.makeup, ...st.makeup }, crop: { ...d.crop, ...st.crop }, blur: { ...d.blur, ...st.blur }, frame: { ...d.frame, ...st.frame } }; ed.commit(merged); savedRef.current = JSON.stringify(merged) }
+      else savedRef.current = JSON.stringify(defaultState())
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -144,16 +147,16 @@ export default function Editor() {
   const doSave = async () => {
     const c = ed.exportCanvas(640); if (!c) return
     const p = await saveProject(user?.id ?? null, { id: projectId, kind: 'edit', thumb: thumbOf(c), state: S }, originalRef.current ?? undefined)
-    setProjectId(p.id); say(t('saved'))
+    setProjectId(p.id); savedRef.current = JSON.stringify(S); say(t('saved'))
   }
-  const doExport = async () => { say('…'); await new Promise(r => setTimeout(r, 30)); const c = ed.exportCanvas(2400); if (!c) return; await downloadOrShare(await canvasToBlob(c, 'image/jpeg', 0.9), `meijiao-${Date.now()}.jpg`) }
+  const doExport = async () => { say(t('exporting')); await new Promise(r => setTimeout(r, 30)); const c = ed.exportCanvas(2400); if (!c) return; const ok = await downloadOrShare(await canvasToBlob(c, 'image/jpeg', 0.9), `meijiao-${Date.now()}.jpg`); setToast(null); if (ok) say(t('exported')) }
 
   const faceNote = (ed.faceStatus === 'loading' ? t('loadingModel') : ed.faceStatus === 'none' ? t('noFace') : ed.faceStatus === 'error' ? `Beauty engine error: ${ed.faceError}` : ed.faceStatus === 'done' ? `${ed.faces?.length} ${lang === 'zh' ? '張臉' : 'face(s)'}` : null)
 
   return (
     <div className="h-full flex flex-col bg-ink">
       <div className="safe-top flex items-center px-2 h-14 shrink-0">
-        <IconBtn onClick={() => { if (!ed.canUndo || confirm(t('discard'))) nav('/') }}>‹</IconBtn>
+        <IconBtn onClick={() => { if (!isDirty() || confirm(t('discard'))) nav('/') }}>‹</IconBtn>
         <div className="flex-1" />
         <IconBtn onClick={ed.undo} disabled={!ed.canUndo} title={t('undo')}>↶</IconBtn>
         <IconBtn onClick={ed.redo} disabled={!ed.canRedo} title={t('redo')}>↷</IconBtn>

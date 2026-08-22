@@ -20,7 +20,7 @@ export default function Account() {
 
   return (
     <div className="h-full safe-top safe-bottom px-5">
-      <div className="flex items-center h-14 -ml-3"><IconBtn onClick={() => nav('/')}>‹</IconBtn><span className="font-medium">{t('settings')}</span></div>
+      <div className="flex items-center h-14 -ml-3"><IconBtn onClick={() => nav('/')}>‹</IconBtn><span className="font-medium">{t('settings')}</span><div className="flex-1" /><img src={import.meta.env.BASE_URL + 'icon-192.png'} alt="" className="w-8 h-8 rounded-lg" /></div>
       <div className="flex items-center justify-between py-3 border-b border-line">
         <span>{t('language')}</span>
         <div className="flex gap-1">{(['zh', 'en'] as const).map(l => <button key={l} onClick={() => setLang(l)} className={`h-8 px-3 rounded-full text-sm border ${lang === l ? 'bg-blush text-ink border-blush' : 'border-line'}`}>{l === 'zh' ? '繁中' : 'EN'}</button>)}</div>

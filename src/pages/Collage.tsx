@@ -22,6 +22,8 @@ export default function Collage() {
   const [bg, setBg] = useState(BGS[0])
   const [sel, setSel] = useState<number | null>(null)
   const [swapMode, setSwapMode] = useState(false)
+  const [target, setTarget] = useState<'frame' | 'photo'>('frame') // freeform: what drag/pinch acts on
+  const savedRef = useRef(false)
   const [free, setFree] = useState<FreeCell[]>([])
   const [badge, setBadge] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -75,7 +77,7 @@ export default function Collage() {
     const i = G.cell; const rect = cellRect(cells[i])
     if (ptrs.current.size >= 2 && G.d0 > 0) {
       const { d, a } = two(); const s = d / G.d0
-      if (tpl.free) {
+      if (tpl.free && target === 'frame') {
         const rot = Math.round(G.rot0 + (a - G.a0))
         setFree(fs => fs.map((c, k) => k === i ? { ...c, w: Math.min(1.5, Math.max(0.12, G.w0 * s)), h: Math.min(1.5, Math.max(0.12, G.h0 * s)), rot } : c))
         setBadge(`${((rot % 360) + 360) % 360}°`)
@@ -86,7 +88,7 @@ export default function Collage() {
     const p = ptrs.current.get(e.pointerId)!; const dx = p.x - G.cx0, dy = p.y - G.cy0
     if (Math.hypot(dx * fit.w, dy * fit.h) > 6) G.moved = true
     if (!G.moved) return
-    if (tpl.free) { setFree(fs => fs.map((c, k) => k === i ? { ...c, x: G.fx0 + dx, y: G.fy0 + dy } : c)); return }
+    if (tpl.free && target === 'frame') { setFree(fs => fs.map((c, k) => k === i ? { ...c, x: G.fx0 + dx, y: G.fy0 + dy } : c)); return }
     setPhotos(ps => ps.map((ph, k) => k === order[i] ? { ...ph, tx: G.tx0 + dx / rect.w, ty: G.ty0 + dy / rect.h } : ph))
   }
   const onUp = (e: RPE) => {
@@ -118,9 +120,9 @@ export default function Collage() {
     })
     return c
   }
-  const doExport = async () => { const c = render(2400); await downloadOrShare(await canvasToBlob(c, 'image/jpeg', 0.9), `meijiao-collage-${Date.now()}.jpg`) }
+  const doExport = async () => { say(t('exporting')); await new Promise(r => setTimeout(r, 30)); const c = render(2400); const ok = await downloadOrShare(await canvasToBlob(c, 'image/jpeg', 0.9), `meijiao-collage-${Date.now()}.jpg`); setToast(null); if (ok) say(t('exported')) }
   const doEdit = async () => { const c = render(2400); const b = await canvasToBlob(c); setPending({ file: new File([b], 'collage.jpg', { type: 'image/jpeg' }) }); nav('/edit') }
-  const doSave = async () => { const c = render(800); await saveProject(user?.id ?? null, { kind: 'collage', thumb: thumbOf(c), state: { tpl: tpl.id, aspect, border, gap, radius, bg } }, await canvasToBlob(render(2400))); say(t('saved')) }
+  const doSave = async () => { const c = render(800); await saveProject(user?.id ?? null, { kind: 'collage', thumb: thumbOf(c), state: { tpl: tpl.id, aspect, border, gap, radius, bg } }, await canvasToBlob(render(2400))); savedRef.current = true; say(t('saved')) }
 
   const tpls = templatesFor(photos.length)
   const bgCss = bg === 'blur' ? '#ddd' : bg
@@ -129,8 +131,8 @@ export default function Collage() {
   return (
     <div className="h-full flex flex-col bg-ink">
       <div className="safe-top flex items-center px-2 h-14 shrink-0">
-        <IconBtn onClick={() => nav('/')}>‹</IconBtn>
-        <span className="text-xs text-fog ml-1 truncate">{swapMode ? t('swapTarget') : tpl.free ? t('freeHint') : t('gridHint')}</span>
+        <IconBtn onClick={() => { if (!photos.length || savedRef.current || confirm(t('discardCollage'))) nav('/') }}>‹</IconBtn>
+        <span className="text-xs text-fog ml-1 truncate">{swapMode ? t('swapTarget') : tpl.free ? (target === 'frame' ? t('freeHint') : t('gridHint')) : t('gridHint')}</span>
         <div className="flex-1" />
         <button onClick={doSave} className="h-9 px-3 rounded-full text-sm bg-panel-2 border border-line">{t('save')}</button>
         <button onClick={doEdit} className="h-9 px-3 rounded-full text-sm bg-panel-2 border border-line ml-2">{t('edit')} ›</button>
@@ -158,6 +160,7 @@ export default function Collage() {
         </div>
         {sel !== null && (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex gap-1 bg-panel/95 border border-line rounded-full px-2 py-1" onPointerDown={e => e.stopPropagation()}>
+            {tpl.free && <span className="flex rounded-full overflow-hidden border border-line"><button onClick={() => setTarget('frame')} className={`px-3 h-8 text-sm ${target === 'frame' ? 'bg-blush text-ink' : 'text-cream'}`}>{t('frameMode')}</button><button onClick={() => setTarget('photo')} className={`px-3 h-8 text-sm ${target === 'photo' ? 'bg-blush text-ink' : 'text-cream'}`}>{t('photoMode')}</button></span>}
             <Chip active={swapMode} onClick={() => setSwapMode(m => !m)}>⇄ {t('swap')}</Chip>
             {tpl.free && <Chip onClick={() => setFree(fs => fs.map((c, k) => k === sel ? { ...c, rot: ((c.rot ?? 0) + 90) % 360 } : c))}>⟳ 90°</Chip>}
             {tpl.free && <Chip onClick={() => setFree(fs => fs.map((c, k) => k === sel ? { ...c, rot: 0 } : c))}>0°</Chip>}

@@ -20,16 +20,16 @@ export async function canvasToBlob(c: HTMLCanvasElement, type = 'image/jpeg', q 
   return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('toBlob failed')), type, q))
 }
 
-export async function downloadOrShare(blob: Blob, name: string) {
+export async function downloadOrShare(blob: Blob, name: string): Promise<boolean> {
   const file = new File([blob], name, { type: blob.type })
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
   if (nav.share && nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file], title: name }) } catch { /* dismissed: do nothing */ }
-    return
+    try { await nav.share({ files: [file], title: name }); return true } catch { return false }
   }
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob); a.download = name; a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+  return true
 }
 
 export function pickFiles(multiple = false): Promise<File[]> {
