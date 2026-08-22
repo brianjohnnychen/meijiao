@@ -13,7 +13,6 @@ export function reshapeOps(faces: Face[], r: Reshape, asp: number): WarpOp[] {
     const L = (i: number) => f[i]
     const fw = dist(L(IDX.cheekL), L(IDX.cheekR), asp)     // face width (height units)
     const fh = dist(L(IDX.forehead), L(IDX.chin), asp)
-    const center = mid(L(IDX.cheekL), L(IDX.cheekR))
     const eyeL = L(IDX.leftEyeC), eyeR = L(IDX.rightEyeC)
     const eyeW = dist(L(33), L(133), asp)
     const k = (v: number) => v / 100
