@@ -26,27 +26,29 @@ export function reshapeOps(faces: Face[], r: Reshape, asp: number): WarpOp[] {
       if (sx === 1 && sy === 1) return
       ops.push({ cx: p.x, cy: p.y, r: rad, dx: 0, dy: 0, sx, sy })
     }
-    // Face slim: cheeks toward face centre
-    for (const i of [IDX.cheekL, IDX.cheekR, IDX.cheekL2, IDX.cheekR2]) push(L(i), center, k(r.faceSlim) * 0.22, fw * 0.42)
-    // Jaw
-    for (const i of [IDX.jawL, IDX.jawR, 136, 365]) push(L(i), center, k(r.jaw) * 0.25, fw * 0.34)
+    // Lower-face anchor: between nose tip and chin. Slimming pulls the jawline toward it, leaving ears/hair alone.
+    const lowC = { x: (L(IDX.noseTip).x + L(IDX.chin).x) / 2, y: (L(IDX.noseTip).y * 0.4 + L(IDX.chin).y * 0.6) }
+    // Face slim: cheek-jaw points (below ear level) toward lower-face anchor
+    for (const i of [132, 361, 58, 288, 172, 397]) push(L(i), lowC, k(r.faceSlim) * 0.09, fw * 0.2)
+    // Jaw: points near the chin, inward (V-line)
+    for (const i of [136, 365, 150, 379]) push(L(i), lowC, k(r.jaw) * 0.1, fw * 0.17)
     // Chin: lengthen (+) / shorten (-)
-    if (r.chin) ops.push({ cx: L(IDX.chin).x, cy: L(IDX.chin).y, r: fw * 0.35, dx: 0, dy: k(r.chin) * fh * 0.08, sx: 1, sy: 1 })
+    if (r.chin) ops.push({ cx: L(IDX.chin).x, cy: L(IDX.chin).y, r: fw * 0.3, dx: 0, dy: k(r.chin) * fh * 0.05, sx: 1, sy: 1 })
     // Forehead: raise hairline
-    if (r.forehead) ops.push({ cx: L(IDX.forehead).x, cy: L(IDX.forehead).y, r: fw * 0.45, dx: 0, dy: -k(r.forehead) * fh * 0.07, sx: 1, sy: 1 })
+    if (r.forehead) ops.push({ cx: L(IDX.forehead).x, cy: L(IDX.forehead).y, r: fw * 0.4, dx: 0, dy: -k(r.forehead) * fh * 0.05, sx: 1, sy: 1 })
     // Nose slim: wings toward bridge line
     const noseC = L(IDX.noseTip)
-    push(L(IDX.noseL), noseC, k(r.noseSlim) * 0.35, fw * 0.16)
-    push(L(IDX.noseR), noseC, k(r.noseSlim) * 0.35, fw * 0.16)
+    push(L(IDX.noseL), noseC, k(r.noseSlim) * 0.2, fw * 0.12)
+    push(L(IDX.noseR), noseC, k(r.noseSlim) * 0.2, fw * 0.12)
     // Nose length
     if (r.noseLen) ops.push({ cx: noseC.x, cy: noseC.y, r: fw * 0.2, dx: 0, dy: k(r.noseLen) * fh * 0.04, sx: 1, sy: 1 })
     // Eye size
-    scale(eyeL, eyeW * 1.25, 1 + k(r.eyeSize) * 0.22, 1 + k(r.eyeSize) * 0.26)
-    scale(eyeR, eyeW * 1.25, 1 + k(r.eyeSize) * 0.22, 1 + k(r.eyeSize) * 0.26)
+    scale(eyeL, eyeW * 1.2, 1 + k(r.eyeSize) * 0.14, 1 + k(r.eyeSize) * 0.18)
+    scale(eyeR, eyeW * 1.2, 1 + k(r.eyeSize) * 0.14, 1 + k(r.eyeSize) * 0.18)
     // Eye distance: push eyes apart (+) / together (-)
     const eyeMid = mid(eyeL, eyeR)
-    push(eyeL, eyeMid, -k(r.eyeDist) * 0.12, eyeW * 1.3)
-    push(eyeR, eyeMid, -k(r.eyeDist) * 0.12, eyeW * 1.3)
+    push(eyeL, eyeMid, -k(r.eyeDist) * 0.07, eyeW * 1.2)
+    push(eyeR, eyeMid, -k(r.eyeDist) * 0.07, eyeW * 1.2)
     // Mouth size
     const mouthC = mid(L(IDX.lipTop), L(IDX.lipBot))
     const mouthW = dist(L(IDX.mouthL), L(IDX.mouthR), asp)

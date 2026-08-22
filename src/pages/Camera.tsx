@@ -27,7 +27,7 @@ export default function Camera() {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
         const v = video.current!; v.srcObject = stream; await v.play()
         r = new Renderer(canvas.current!)
-        loadFaceLandmarker().then(async l => { await l.setOptions({ runningMode: 'VIDEO' }); fl = l }).catch(() => {})
+        loadFaceLandmarker().then(async l => { await l.setOptions({ runningMode: 'VIDEO' }); if (!stop) fl = l }).catch(() => {})
         const loop = () => {
           if (stop || !r) return
           const v = video.current!

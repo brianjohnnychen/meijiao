@@ -24,6 +24,7 @@ export function loadFaceLandmarker(): Promise<FL> {
 
 export async function detectFaces(img: ImageBitmap | HTMLCanvasElement | HTMLImageElement): Promise<Face[]> {
   const fl = await loadFaceLandmarker()
+  await fl.setOptions({ runningMode: 'IMAGE' })
   // Detect on a downscaled canvas: reliable input type on Android, and faster.
   const k = Math.min(1, 1024 / Math.max(img.width, img.height))
   const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
