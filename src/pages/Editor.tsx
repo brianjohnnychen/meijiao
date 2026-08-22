@@ -52,7 +52,8 @@ export default function Editor() {
       if (!file) { nav('/'); return }
       originalRef.current = file
       await ed.load(await fileToBitmap(file))
-      if (p?.project) ed.commit(p.project.state as EditState)
+      const st = p?.project?.state as Partial<EditState> | undefined
+      if (p?.project?.kind === 'edit' && st && st.adjust) { const d = defaultState(); ed.commit({ ...d, ...st, adjust: { ...d.adjust, ...st.adjust }, beauty: { ...d.beauty, ...st.beauty }, reshape: { ...d.reshape, ...st.reshape }, makeup: { ...d.makeup, ...st.makeup }, crop: { ...d.crop, ...st.crop }, blur: { ...d.blur, ...st.blur }, frame: { ...d.frame, ...st.frame } }) }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -144,7 +145,7 @@ export default function Editor() {
     const p = await saveProject(user?.id ?? null, { id: projectId, kind: 'edit', thumb: thumbOf(c), state: S }, originalRef.current ?? undefined)
     setProjectId(p.id); say(t('saved'))
   }
-  const doExport = async () => { const c = ed.exportCanvas(4096); if (!c) return; await downloadOrShare(await canvasToBlob(c), `meijiao-${Date.now()}.jpg`) }
+  const doExport = async () => { say('…'); await new Promise(r => setTimeout(r, 30)); const c = ed.exportCanvas(2400); if (!c) return; await downloadOrShare(await canvasToBlob(c, 'image/jpeg', 0.9), `meijiao-${Date.now()}.jpg`) }
 
   const faceNote = (ed.faceStatus === 'loading' ? t('loadingModel') : ed.faceStatus === 'none' ? t('noFace') : ed.faceStatus === 'error' ? `Beauty engine error: ${ed.faceError}` : ed.faceStatus === 'done' ? `${ed.faces?.length} ${lang === 'zh' ? '張臉' : 'face(s)'}` : null)
 

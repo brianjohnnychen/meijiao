@@ -102,8 +102,8 @@ export default function Collage() {
     })
     return c
   }
-  const doExport = async () => { const c = render(3000); await downloadOrShare(await canvasToBlob(c), `meijiao-collage-${Date.now()}.jpg`) }
-  const doEdit = async () => { const c = render(3000); const b = await canvasToBlob(c); setPending({ file: new File([b], 'collage.jpg', { type: 'image/jpeg' }) }); nav('/edit') }
+  const doExport = async () => { const c = render(2400); await downloadOrShare(await canvasToBlob(c, 'image/jpeg', 0.9), `meijiao-collage-${Date.now()}.jpg`) }
+  const doEdit = async () => { const c = render(2400); const b = await canvasToBlob(c); setPending({ file: new File([b], 'collage.jpg', { type: 'image/jpeg' }) }); nav('/edit') }
   const doSave = async () => { const c = render(800); await saveProject(user?.id ?? null, { kind: 'collage', thumb: thumbOf(c), state: { tpl: tpl.id, aspect, border, gap, radius, bg } }, await canvasToBlob(render(2400))); say(t('saved')) }
 
   const tpls = templatesFor(photos.length)
@@ -122,10 +122,14 @@ export default function Collage() {
       <div ref={wrap} className="flex-1 min-h-0 grid place-items-center overflow-hidden p-2">
         <div className="relative overflow-hidden touch-none" style={{ width: fit.w, height: fit.h, background: bgCss }} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           {bg === 'blur' && photos[0] && <img src={photos[0].url} className="absolute inset-0 w-full h-full object-cover blur-xl scale-125" alt="" />}
+          {sel !== null && photos[order[sel]] && cells[sel] && (() => { const r = cellRect(cells[sel]); const ph = photos[order[sel]]; return (
+            <div className="absolute pointer-events-none" style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%`, transform: `rotate(${r.rot}deg)`, overflow: 'visible', zIndex: 5 }}>
+              <img src={ph.url} alt="" className="absolute inset-0 w-full h-full object-cover opacity-35" style={{ transform: `translate(${ph.tx * 100}%, ${ph.ty * 100}%) scale(${ph.scale})`, filter: 'grayscale(0.6)' }} />
+            </div>) })()}
           {cells.map((cell, i) => {
             const ph = photos[order[i]]; if (!ph) return null
             const r = cellRect(cell)
-            return <div key={i} onPointerDown={onDown(i)} className={`absolute overflow-hidden ${sel === i ? 'outline outline-3 outline-blush' : ''}`}
+            return <div key={i} onPointerDown={onDown(i)} className={`absolute overflow-hidden ${sel === i ? 'outline outline-3 outline-blush z-10' : ''}`}
               style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%`, borderRadius: `${radius}%`, transform: `rotate(${r.rot}deg)`, background: (tpl.free || cell.rot) ? '#fff' : undefined, boxShadow: (tpl.free || cell.rot) ? '0 4px 14px rgba(0,0,0,.3)' : undefined }}>
               <img src={ph.url} draggable={false} alt="" className="absolute inset-0 w-full h-full object-cover pointer-events-none" style={{ transform: `translate(${ph.tx * 100}%, ${ph.ty * 100}%) scale(${ph.scale})` }} />
             </div>
