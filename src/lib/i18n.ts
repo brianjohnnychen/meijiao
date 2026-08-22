@@ -11,7 +11,7 @@ export function useLang(): [Lang, (l: Lang) => void] {
 }
 
 const dict = {
-  appName: ['美教', 'Meijiao'],
+  appName: ['美蕉', 'Meijiao'],
   tagline: ['無廣告的修圖', 'Photo editing without ads'],
   edit: ['修圖', 'Edit'], collage: ['拼圖', 'Collage'], camera: ['相機', 'Camera'],
   recent: ['最近作品', 'Recent'], empty: ['還沒有作品。選一張照片開始。', 'Nothing yet. Pick a photo to start.'],
@@ -44,6 +44,11 @@ const dict = {
   // collage
   layout: ['版型', 'Layout'], border: ['邊框', 'Border'], gap: ['間距', 'Gap'], radius: ['圓角', 'Corners'], bg: ['背景', 'Background'], freeform: ['自由拼貼', 'Freeform'], swapHint: ['點兩格交換，雙指縮放', 'Tap two cells to swap, pinch to zoom'],
   exportSize: ['匯出尺寸', 'Export size'],
+  swap: ['交換', 'Swap'], swapTarget: ['點選要交換的另一格', 'Tap the cell to swap with'],
+  gridHint: ['點選格子，拖曳移動，雙指縮放', 'Tap a cell · drag to pan · pinch to zoom'], freeHint: ['拖曳移動，雙指縮放與旋轉', 'Drag to move · pinch to resize · twist to rotate'],
+  mosaic: ['馬賽克', 'Mosaic'], liveBeauty: ['即時美顏', 'Live beauty'], discard: ['放棄未儲存的修改？', 'Discard unsaved changes?'], deleteConfirm: ['刪除這個作品？', 'Delete this project?'],
+  fr_none: ['無', 'None'], fr_white: ['白邊', 'White'], fr_black: ['黑邊', 'Black'], fr_polaroid: ['拍立得', 'Instant'], fr_film: ['底片', 'Film'], fr_rounded: ['圓角', 'Rounded'],
+  cloudOff: ['此版本未設定雲端同步。', 'Cloud sync is not configured on this build.'],
   // filters categories
   f_film: ['底片', 'Film'], f_ccd: ['CCD', 'Digicam'], f_portrait: ['人像', 'Portrait'], f_food: ['美食', 'Food'], f_land: ['風景', 'Landscape'], f_bw: ['黑白', 'B&W'], f_vintage: ['復古', 'Vintage'], f_none: ['原圖', 'Original'],
 } as const

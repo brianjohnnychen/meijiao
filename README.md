@@ -1,4 +1,4 @@
-# 美教 Meijiao
+# 美蕉 Meijiao
 
 Ad-free, mobile-first photo editor PWA. Vite + React + WebGL, MediaPipe face landmarks (on-device), Supabase for optional sign-in and sync.
 

@@ -36,6 +36,7 @@ export default function Editor() {
   const [projectId, setProjectId] = useState<string | undefined>()
   const [sel, setSel] = useState<string | null>(null) // selected text/sticker id
   const [cropDraft, setCropDraft] = useState(ed.state.crop)
+  const cropStart = useRef(ed.state.crop)
   const [ratio, setRatio] = useState<number | null>(null)
   const [drawColor, setDrawColor] = useState('#f3b3a6'); const [drawW, setDrawW] = useState(24); const [mosaic, setMosaic] = useState(false)
   const wrap = useRef<HTMLDivElement>(null); const [box, setBox] = useState({ w: 0, h: 0 })
@@ -73,7 +74,7 @@ export default function Editor() {
   // ---- crop mode ----
   useEffect(() => {
     ed.setViewFull(tool === 'g_crop')
-    if (tool === 'g_crop') setCropDraft(ed.state.crop)
+    if (tool === 'g_crop') { setCropDraft(ed.state.crop); cropStart.current = ed.state.crop }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool])
 
@@ -152,7 +153,7 @@ export default function Editor() {
   return (
     <div className="h-full flex flex-col bg-ink">
       <div className="safe-top flex items-center px-2 h-14 shrink-0">
-        <IconBtn onClick={() => nav('/')}>‹</IconBtn>
+        <IconBtn onClick={() => { if (!ed.canUndo || confirm(t('discard'))) nav('/') }}>‹</IconBtn>
         <div className="flex-1" />
         <IconBtn onClick={ed.undo} disabled={!ed.canUndo} title={t('undo')}>↶</IconBtn>
         <IconBtn onClick={ed.redo} disabled={!ed.canRedo} title={t('redo')}>↷</IconBtn>
@@ -223,7 +224,7 @@ export default function Editor() {
               <Chip onClick={() => { const c = { ...cropDraft, flipH: !cropDraft.flipH }; setCropDraft(c); ed.preview({ ...S, crop: c }) }}>⇄ {t('flipH')}</Chip>
               <Chip onClick={() => { setCropDraft(defaultState().crop); ed.preview({ ...S, crop: defaultState().crop }) }}>{t('reset')}</Chip>
             </Row>
-            <div className="flex justify-between px-4 pb-2"><button className="text-fog" onClick={() => { ed.preview({ ...S, crop: S.crop }); setTool('g_beauty') }}>{t('cancel')}</button><button className="text-blush font-medium" onClick={cropCommit}>{t('done')}</button></div>
+            <div className="flex justify-between px-4 pb-2"><button className="text-fog" onClick={() => { ed.preview({ ...S, crop: cropStart.current }); setTool('g_beauty') }}>{t('cancel')}</button><button className="text-blush font-medium" onClick={cropCommit}>{t('done')}</button></div>
           </>}
           {tool === 'g_blur' && <>
             {S.blur.mode !== 'none' && <Slider label={t('intensity')} min={0} max={100} value={S.blur.amount} onChange={v => upd({ blur: { ...S.blur, amount: v } })} onCommit={v => upd({ blur: { ...S.blur, amount: v } }, true)} />}
@@ -258,11 +259,11 @@ export default function Editor() {
           {tool === 'g_draw' && <>
             <Slider label={t('size')} min={4} max={120} value={drawW} onChange={setDrawW} />
             <ColorRow value={drawColor} onChange={setDrawColor} />
-            <Row><Chip active={mosaic} onClick={() => setMosaic(m => !m)}>▦ Mosaic</Chip><Chip onClick={() => ed.commit({ ...S, strokes: S.strokes.slice(0, -1) })}>{t('undo')}</Chip><Chip onClick={() => ed.commit({ ...S, strokes: [] })}>{t('reset')}</Chip></Row>
+            <Row><Chip active={mosaic} onClick={() => setMosaic(m => !m)}>▦ {t('mosaic')}</Chip><Chip onClick={() => ed.commit({ ...S, strokes: S.strokes.slice(0, -1) })}>{t('undo')}</Chip><Chip onClick={() => ed.commit({ ...S, strokes: [] })}>{t('reset')}</Chip></Row>
           </>}
           {tool === 'g_frame' && <>
             {S.frame.id !== 'none' && <Slider label={t('size')} min={1} max={12} value={S.frame.size} onChange={v => upd({ frame: { ...S.frame, size: v } })} onCommit={v => upd({ frame: { ...S.frame, size: v } }, true)} />}
-            <Row>{(['none', 'white', 'black', 'polaroid', 'film', 'rounded'] as const).map(f => <Swatch key={f} icon={{ none: '○', white: '▢', black: '◼', polaroid: '🖼', film: '🎞', rounded: '▢' }[f]} label={f} active={S.frame.id === f} onClick={() => ed.commit({ ...S, frame: { ...S.frame, id: f } })} />)}</Row>
+            <Row>{(['none', 'white', 'black', 'polaroid', 'film', 'rounded'] as const).map(f => <Swatch key={f} icon={{ none: '○', white: '▢', black: '◼', polaroid: '🖼', film: '🎞', rounded: '▢' }[f]} label={t(('fr_' + f) as TKey)} active={S.frame.id === f} onClick={() => ed.commit({ ...S, frame: { ...S.frame, id: f } })} />)}</Row>
           </>}
         </div>
         {/* ---- tool tabs (the palette) ---- */}

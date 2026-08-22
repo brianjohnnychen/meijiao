@@ -20,7 +20,7 @@ export default function Home() {
     <div className="h-full overflow-y-auto safe-top safe-bottom">
       <header className="flex items-center justify-between px-5 pt-4 pb-2">
         <div>
-          <h1 className="font-display text-3xl leading-none tracking-wide">美教</h1>
+          <h1 className="font-display text-3xl leading-none tracking-wide">{lang === 'zh' ? '美蕉' : 'Meijiao'}</h1>
           <p className="text-fog text-xs mt-1">{t('tagline')}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -37,7 +37,7 @@ export default function Home() {
           <span className="text-2xl">⊞</span><span className="font-medium mt-1">{t('collage')}</span><span className="text-[11px] text-fog">{t('pickPhotos')}</span>
         </button>
         <button onClick={() => nav('/camera')} className="h-28 rounded-3xl bg-panel border border-line flex flex-col items-start justify-end p-4 active:scale-[.98] transition">
-          <span className="text-2xl">📷</span><span className="font-medium mt-1">{t('camera')}</span><span className="text-[11px] text-fog">Live beauty</span>
+          <span className="text-2xl">📷</span><span className="font-medium mt-1">{t('camera')}</span><span className="text-[11px] text-fog">{t('liveBeauty')}</span>
         </button>
       </div>
 
@@ -48,7 +48,7 @@ export default function Home() {
             {projects.map(p => (
               <div key={p.id} className="relative aspect-square rounded-xl overflow-hidden bg-panel">
                 <img src={p.thumb} alt="" className="w-full h-full object-cover" onClick={() => openProject(p)} />
-                <button onClick={async () => { if (confirm(t('delete') + '?')) { await deleteProject(user?.id ?? null, p.id); refresh() } }} className="absolute top-1 right-1 w-6 h-6 rounded-full bg-ink/70 text-xs grid place-items-center">×</button>
+                <button onClick={async () => { if (confirm(t('deleteConfirm'))) { await deleteProject(user?.id ?? null, p.id); refresh() } }} className="absolute top-1 right-1 w-6 h-6 rounded-full bg-ink/70 text-xs grid place-items-center">×</button>
               </div>
             ))}
           </div>

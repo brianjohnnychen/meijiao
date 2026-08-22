@@ -2,7 +2,7 @@ export async function fileToBitmap(file: Blob, maxSide = 2400): Promise<ImageBit
   const bmp = await createImageBitmap(file)
   const s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height))
   if (s === 1) return bmp
-  const c = new OffscreenCanvas(Math.round(bmp.width * s), Math.round(bmp.height * s))
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s)
   c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height)
   bmp.close()
   return createImageBitmap(c)

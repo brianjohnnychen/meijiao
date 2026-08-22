@@ -26,7 +26,7 @@ export default function Account() {
         <div className="flex gap-1">{(['zh', 'en'] as const).map(l => <button key={l} onClick={() => setLang(l)} className={`h-8 px-3 rounded-full text-sm border ${lang === l ? 'bg-blush text-ink border-blush' : 'border-line'}`}>{l === 'zh' ? '繁中' : 'EN'}</button>)}</div>
       </div>
       <div className="py-5">
-        {!supabase ? <p className="text-fog text-sm">Cloud sync is not configured on this build.</p>
+        {!supabase ? <p className="text-fog text-sm">{t('cloudOff')}</p>
         : user ? <>
           <p className="text-sm mb-3">{user.email}</p>
           <button onClick={() => supabase!.auth.signOut().then(() => nav('/'))} className="h-10 px-4 rounded-full border border-line text-sm">{t('signOut')}</button>

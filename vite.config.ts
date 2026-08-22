@@ -12,10 +12,10 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
-        name: '美教 Meijiao',
-        short_name: '美教',
+        name: '美蕉 Meijiao',
+        short_name: '美蕉',
         description: 'Ad-free photo editor',
         theme_color: '#141417',
         background_color: '#141417',
