@@ -1,9 +1,9 @@
 import type { EditState } from './types'
 
 /** Draw overlays in normalised coords onto ctx of size w×h. `base` is the rendered photo (for mosaic brush). */
-export function drawOverlay(ctx: CanvasRenderingContext2D, s: EditState, w: number, h: number, base?: CanvasImageSource) {
+export function drawOverlay(ctx: CanvasRenderingContext2D, s: EditState, w: number, h: number, base?: CanvasImageSource, clear = true) {
   const u = Math.min(w, h) / 1000 // unit: values stored relative to a 1000px short side
-  ctx.clearRect(0, 0, w, h)
+  if (clear) ctx.clearRect(0, 0, w, h)
   // strokes
   for (const st of s.strokes) {
     if (st.points.length < 1) continue
@@ -73,6 +73,6 @@ export function composite(glCanvas: HTMLCanvasElement, s: EditState): HTMLCanvas
   const c = document.createElement('canvas'); c.width = glCanvas.width; c.height = glCanvas.height
   const x = c.getContext('2d')!
   x.drawImage(glCanvas, 0, 0)
-  drawOverlay(x, s, c.width, c.height, glCanvas)
+  drawOverlay(x, s, c.width, c.height, glCanvas, false)
   return c
 }

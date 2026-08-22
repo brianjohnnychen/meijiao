@@ -24,7 +24,8 @@ export async function downloadOrShare(blob: Blob, name: string) {
   const file = new File([blob], name, { type: blob.type })
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean }
   if (nav.share && nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file], title: name }); return } catch { /* user cancelled → fall through */ }
+    try { await nav.share({ files: [file], title: name }) } catch { /* dismissed: do nothing */ }
+    return
   }
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob); a.download = name; a.click()

@@ -39,9 +39,9 @@ export function reshapeOps(faces: Face[], r: Reshape, asp: number): WarpOp[] {
       })
     }
     // faceSlim: cheek→chin taper, plus a slight downward pull on the chin tip for a pointed look
-    contour(JAW_L, k(r.faceSlim) * 0.16, fw * 0.13, t => 0.35 + 0.65 * Math.pow(t, 1.3))
-    contour(JAW_R, k(r.faceSlim) * 0.16, fw * 0.13, t => 0.35 + 0.65 * Math.pow(t, 1.3))
-    if (r.faceSlim) ops.push({ cx: chin.x, cy: chin.y, r: fw * 0.22, dx: 0, dy: k(r.faceSlim) * fh * 0.025, sx: 1, sy: 1 })
+    contour(JAW_L, k(r.faceSlim) * 0.24, fw * 0.2, t => 0.2 + 0.8 * Math.pow(t, 1.6))
+    contour(JAW_R, k(r.faceSlim) * 0.24, fw * 0.2, t => 0.2 + 0.8 * Math.pow(t, 1.6))
+    if (r.faceSlim) ops.push({ cx: chin.x, cy: chin.y, r: fw * 0.26, dx: 0, dy: k(r.faceSlim) * fh * 0.045, sx: 1, sy: 1 })
     // jaw: only the lower half of the contour, flat strength (rounds off a square jaw)
     contour(JAW_L.slice(3), k(r.jaw) * 0.14, fw * 0.12, () => 1)
     contour(JAW_R.slice(3), k(r.jaw) * 0.14, fw * 0.12, () => 1)
