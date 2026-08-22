@@ -1,0 +1,52 @@
+import type { Face } from './types'
+
+// Lazy-loaded: ~10 MB of wasm + model on first use, then cached by the service worker.
+const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm'
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task'
+
+type FL = import('@mediapipe/tasks-vision').FaceLandmarker
+let landmarker: Promise<FL> | null = null
+
+export function loadFaceLandmarker(): Promise<FL> {
+  if (!landmarker) {
+    landmarker = (async () => {
+      const { FilesetResolver, FaceLandmarker } = await import('@mediapipe/tasks-vision')
+      const vision = await FilesetResolver.forVisionTasks(WASM)
+      return FaceLandmarker.createFromOptions(vision, {
+        baseOptions: { modelAssetPath: MODEL, delegate: 'GPU' },
+        runningMode: 'IMAGE',
+        numFaces: 4,
+        outputFaceBlendshapes: false,
+        outputFacialTransformationMatrixes: false,
+      })
+    })().catch(e => { landmarker = null; throw e })
+  }
+  return landmarker
+}
+
+export async function detectFaces(img: ImageBitmap | HTMLCanvasElement | HTMLImageElement): Promise<Face[]> {
+  const fl = await loadFaceLandmarker()
+  const res = fl.detect(img as HTMLImageElement)
+  return (res.faceLandmarks ?? []).map(f => f.map(p => ({ x: p.x, y: p.y, z: p.z })))
+}
+
+// Landmark index groups (MediaPipe 478-point mesh)
+export const IDX = {
+  faceOval: [10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288, 397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136, 172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109],
+  lipsOuter: [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146],
+  lipsInner: [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95],
+  leftEye: [33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7],
+  rightEye: [362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382],
+  leftBrow: [70, 63, 105, 66, 107, 55, 65, 52, 53, 46],
+  rightBrow: [300, 293, 334, 296, 336, 285, 295, 282, 283, 276],
+  leftEyeUpper: [33, 246, 161, 160, 159, 158, 157, 173, 133],
+  rightEyeUpper: [362, 398, 384, 385, 386, 387, 388, 466, 263],
+  // single points
+  noseTip: 1, noseBridge: 6, noseL: 48, noseR: 278, chin: 152, forehead: 10,
+  leftEyeC: 468, rightEyeC: 473,
+  leftCheek: 50, rightCheek: 280,
+  jawL: 172, jawR: 397, cheekL: 234, cheekR: 454, cheekL2: 132, cheekR2: 361,
+  mouthL: 61, mouthR: 291, lipTop: 0, lipBot: 17,
+  leftUnderEye: [33, 7, 163, 144, 145, 153, 154, 155, 133, 112, 232, 231, 230, 229, 228, 31],
+  rightUnderEye: [362, 382, 381, 380, 374, 373, 390, 249, 263, 261, 448, 449, 450, 451, 452, 453],
+}
