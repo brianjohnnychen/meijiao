@@ -54,6 +54,7 @@ export default function Home() {
           </div>
         )}
       </section>
+      <p className="text-center text-[10px] text-fog/60 mt-10 mb-4">build {__BUILD__}</p>
     </div>
   )
 }

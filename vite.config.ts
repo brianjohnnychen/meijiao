@@ -6,6 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 // Served from https://brianjohnnychen.github.io/meijiao/ — change base to '/' if a custom domain is attached.
 export default defineConfig({
   base: '/meijiao/',
+  define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') },
   plugins: [
     react(),
     tailwindcss(),
