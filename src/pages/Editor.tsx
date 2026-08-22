@@ -93,8 +93,9 @@ export default function Editor() {
     if (tool === 'g_blur' && (S.blur.mode === 'radial' || S.blur.mode === 'linear')) { upd({ blur: { ...S.blur, cx: x, cy: y } }); ptr.current = { id: 'blur', sx: x, sy: y, ox: 0, oy: 0 }; return }
     if (tool === 'g_text' || tool === 'g_sticker') {
       const items = tool === 'g_text' ? S.texts : S.stickers
-      let best: string | null = null, bd = 0.12
-      for (const it of items) { const d = Math.hypot(it.x - x, it.y - y); if (d < bd) { bd = d; best = it.id } }
+      let best: string | null = null, bd = 1e9
+      const u = 1 / 1000 // item sizes are relative to a 1000px short side; convert to normalised radius
+      for (const it of items) { const rad = Math.max(0.08, ('size' in it ? it.size : 80) * u * 0.7); const d = Math.hypot((it.x - x) * fit.w / fit.h, it.y - y); if (d < rad && d < bd) { bd = d; best = it.id } }
       const id = best ?? sel; if (!id) return
       setSel(id); const it = items.find(i => i.id === id)!; ptr.current = { id, sx: x, sy: y, ox: it.x, oy: it.y }
     }
@@ -145,7 +146,7 @@ export default function Editor() {
   }
   const doExport = async () => { const c = ed.exportCanvas(4096); if (!c) return; await downloadOrShare(await canvasToBlob(c), `meijiao-${Date.now()}.jpg`) }
 
-  const faceNote = (ed.faceStatus === 'loading' ? t('loadingModel') : ed.faceStatus === 'none' ? t('noFace') : ed.faceStatus === 'error' ? 'Beauty engine failed to load' : null)
+  const faceNote = (ed.faceStatus === 'loading' ? t('loadingModel') : ed.faceStatus === 'none' ? t('noFace') : ed.faceStatus === 'error' ? `Beauty engine error: ${ed.faceError}` : ed.faceStatus === 'done' ? `${ed.faces?.length} ${lang === 'zh' ? '張臉' : 'face(s)'}` : null)
 
   return (
     <div className="h-full flex flex-col bg-ink">
@@ -162,7 +163,7 @@ export default function Editor() {
       </div>
 
       <div ref={wrap} className="flex-1 min-h-0 relative grid place-items-center overflow-hidden">
-        <div className="relative" style={{ width: fit.w, height: fit.h }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+        <div className="relative touch-none" style={{ width: fit.w, height: fit.h }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <canvas ref={ed.glRef} className="absolute inset-0 w-full h-full" />
           <canvas ref={ed.ovRef} className="absolute inset-0 w-full h-full pointer-events-none" />
           {tool === 'g_crop' && fit.w > 0 && (
@@ -177,7 +178,7 @@ export default function Editor() {
           {sel && (tool === 'g_text' || tool === 'g_sticker') && (() => { const it = (tool === 'g_text' ? S.texts : S.stickers).find(i => i.id === sel); return it ? <div className="absolute w-3 h-3 -m-1.5 rounded-full bg-blush border border-ink pointer-events-none" style={{ left: `${it.x * 100}%`, top: `${it.y * 100}%` }} /> : null })()}
         </div>
         {!ed.loaded && <div className="absolute text-fog text-sm">…</div>}
-        {needsFace && faceNote && <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-panel/90 text-cream text-xs px-3 py-1.5 rounded-full">{faceNote}</div>}
+        {needsFace && faceNote && <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-panel/90 text-cream text-xs px-3 py-1.5 rounded-full max-w-[90%] text-center">{faceNote}</div>}
       </div>
 
       <div className="bg-panel safe-bottom shrink-0">

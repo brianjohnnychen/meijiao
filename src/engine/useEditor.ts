@@ -14,6 +14,7 @@ export function useEditor() {
   const [hist, setHist] = useState<{ past: EditState[]; future: EditState[] }>({ past: [], future: [] })
   const [faces, setFaces] = useState<Face[] | null>(null) // null = not run yet
   const [faceStatus, setFaceStatus] = useState<'idle' | 'loading' | 'done' | 'none' | 'error'>('idle')
+  const [faceError, setFaceError] = useState<string | null>(null)
   const [viewSize, setViewSize] = useState({ w: 0, h: 0 })
   const [loaded, setLoaded] = useState(false)
   const [showOriginal, setShowOriginal] = useState(false)
@@ -40,7 +41,7 @@ export function useEditor() {
       const fs = await detectFaces(srcRef.current)
       setFaces(fs)
       setFaceStatus(fs.length ? 'done' : 'none')
-    } catch (e) { console.error(e); setFaceStatus('error') }
+    } catch (e) { console.error(e); setFaceError(String((e as Error)?.message ?? e).slice(0, 160)); setFaceStatus('error') }
   }, [faces, faceStatus])
 
   const ops: WarpOp[] = useMemo(() => {
@@ -114,7 +115,7 @@ export function useEditor() {
   useEffect(() => () => { rendererRef.current?.dispose(); srcRef.current?.close() }, [])
 
   return { glRef, ovRef, state, commit, preview, undo, redo, canUndo: hist.past.length > 0, canRedo: hist.future.length > 0,
-    load, loaded, faces, faceStatus, ensureFaces, viewSize, exportCanvas, setShowOriginal, showOriginal, srcRef, setMaxSide: (n: number) => { maxSideRef.current = n; scheduleRender() },
+    load, loaded, faces, faceStatus, faceError, ensureFaces, viewSize, exportCanvas, setShowOriginal, showOriginal, srcRef, setMaxSide: (n: number) => { maxSideRef.current = n; scheduleRender() },
     setViewFull: (b: boolean) => { viewFullRef.current = b; scheduleRender() }, rerender: scheduleRender }
 }
 export type Editor = ReturnType<typeof useEditor>
