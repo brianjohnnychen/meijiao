@@ -25,16 +25,30 @@ export function reshapeOps(faces: Face[], r: Reshape, asp: number): WarpOp[] {
       if (sx === 1 && sy === 1) return
       ops.push({ cx: p.x, cy: p.y, r: rad, dx: 0, dy: 0, sx, sy })
     }
-    // Lower-face anchor: between nose tip and chin. Slimming pulls the jawline toward it, leaving ears/hair alone.
-    const lowC = { x: (L(IDX.noseTip).x + L(IDX.chin).x) / 2, y: (L(IDX.noseTip).y * 0.4 + L(IDX.chin).y * 0.6) }
-    // Face slim: cheek-jaw points (below ear level) toward lower-face anchor
-    for (const i of [132, 361, 58, 288, 172, 397]) push(L(i), lowC, k(r.faceSlim) * 0.09, fw * 0.2)
-    // Jaw: points near the chin, inward (V-line)
-    for (const i of [136, 365, 150, 379]) push(L(i), lowC, k(r.jaw) * 0.1, fw * 0.17)
+    // ---- V-line slimming: push each jaw-contour point toward the face midline at its own height.
+    // Strength tapers from cheek (light) to chin (strong) so the face narrows into a point instead of being squeezed.
+    const top = L(IDX.forehead), chin = L(IDX.chin)
+    const midX = (y: number) => { const tt = (y - top.y) / ((chin.y - top.y) || 1); return top.x + (chin.x - top.x) * tt }
+    const JAW_L = [93, 132, 58, 172, 136, 150, 149, 176, 148], JAW_R = [323, 361, 288, 397, 365, 379, 378, 400, 377]
+    const contour = (idx: number[], amt: number, rad: number, taper: (t: number) => number) => {
+      if (!amt) return
+      idx.forEach((i, n) => {
+        const p = L(i); const t = n / (idx.length - 1); const w = taper(t)
+        const dx = (midX(p.y) - p.x) * amt * w
+        if (Math.abs(dx) > 1e-5) ops.push({ cx: p.x, cy: p.y, r: rad, dx, dy: 0, sx: 1, sy: 1 })
+      })
+    }
+    // faceSlim: cheek→chin taper, plus a slight downward pull on the chin tip for a pointed look
+    contour(JAW_L, k(r.faceSlim) * 0.16, fw * 0.13, t => 0.35 + 0.65 * Math.pow(t, 1.3))
+    contour(JAW_R, k(r.faceSlim) * 0.16, fw * 0.13, t => 0.35 + 0.65 * Math.pow(t, 1.3))
+    if (r.faceSlim) ops.push({ cx: chin.x, cy: chin.y, r: fw * 0.22, dx: 0, dy: k(r.faceSlim) * fh * 0.025, sx: 1, sy: 1 })
+    // jaw: only the lower half of the contour, flat strength (rounds off a square jaw)
+    contour(JAW_L.slice(3), k(r.jaw) * 0.14, fw * 0.12, () => 1)
+    contour(JAW_R.slice(3), k(r.jaw) * 0.14, fw * 0.12, () => 1)
     // Chin: lengthen (+) / shorten (-)
-    if (r.chin) ops.push({ cx: L(IDX.chin).x, cy: L(IDX.chin).y, r: fw * 0.3, dx: 0, dy: k(r.chin) * fh * 0.05, sx: 1, sy: 1 })
+    if (r.chin) ops.push({ cx: chin.x, cy: chin.y, r: fw * 0.3, dx: 0, dy: k(r.chin) * fh * 0.05, sx: 1, sy: 1 })
     // Forehead: raise hairline
-    if (r.forehead) ops.push({ cx: L(IDX.forehead).x, cy: L(IDX.forehead).y, r: fw * 0.4, dx: 0, dy: -k(r.forehead) * fh * 0.05, sx: 1, sy: 1 })
+    if (r.forehead) ops.push({ cx: top.x, cy: top.y, r: fw * 0.4, dx: 0, dy: -k(r.forehead) * fh * 0.05, sx: 1, sy: 1 })
     // Nose slim: wings toward bridge line
     const noseC = L(IDX.noseTip)
     push(L(IDX.noseL), noseC, k(r.noseSlim) * 0.2, fw * 0.12)
@@ -55,7 +69,7 @@ export function reshapeOps(faces: Face[], r: Reshape, asp: number): WarpOp[] {
     // Lips fullness: vertical bloat
     scale(mouthC, mouthW * 0.75, 1 + k(r.lips) * 0.04, 1 + k(r.lips) * 0.28)
   }
-  return ops.slice(0, 32)
+  return ops.slice(0, 48)
 }
 
 /** Draw feathered region masks for beauty/makeup into three RGB canvases.
@@ -82,7 +96,7 @@ export function buildMasks(faces: Face[], w: number, h: number, mk: Makeup) {
     const fw = Math.hypot((f[IDX.cheekL].x - f[IDX.cheekR].x) * w, (f[IDX.cheekL].y - f[IDX.cheekR].y) * h)
     // A: skin (oval expanded, minus eyes+lips via destination-out is not available in 'lighter'; we subtract in shader using B.G and A.G)
     poly(a, f, IDX.faceOval, '#ff0000', fe * 3, 1.08)
-    poly(a, f, IDX.lipsOuter, '#00ff00', fe * 0.6, 1.02)
+    poly(a, f, IDX.lipsOuter, '#00ff00', fe * 0.3, 1.0)
     // eyeshadow: band between upper lid and brow
     for (const [eye, brow] of [[IDX.leftEyeUpper, IDX.leftBrow], [IDX.rightEyeUpper, IDX.rightBrow]] as const) {
       const lid = eye.map(i => f[i]); const eyeC = lid.reduce((s, p) => s + p.y, 0) / lid.length
@@ -94,7 +108,7 @@ export function buildMasks(faces: Face[], w: number, h: number, mk: Makeup) {
       a.closePath(); a.fill(); a.restore()
     }
     // B: teeth (inner mouth), eyes, under-eye
-    poly(b, f, IDX.lipsInner, '#ff0000', fe * 0.5, 0.95)
+    poly(b, f, IDX.lipsInner, '#ff0000', fe * 0.3, 1.0)
     poly(b, f, IDX.leftEye, '#00ff00', fe * 0.5, 1.05); poly(b, f, IDX.rightEye, '#00ff00', fe * 0.5, 1.05)
     poly(b, f, IDX.leftUnderEye, '#0000ff', fe * 2, 1.0); poly(b, f, IDX.rightUnderEye, '#0000ff', fe * 2, 1.0)
     // C: blush (cheek apples), contour (face sides), liner + brows

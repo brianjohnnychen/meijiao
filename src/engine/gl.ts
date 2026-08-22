@@ -48,6 +48,9 @@ void main(){
   vec3 mA = vec3(0.), mB = vec3(0.), mC = vec3(0.);
   if(uHasMask > 0.5){ mA = texture(uMaskA, vUv).rgb; mB = texture(uMaskB, vUv).rgb; mC = texture(uMaskC, vUv).rgb; }
   float skin = clamp(mA.r - mB.g*1.5 - mA.g*1.2, 0., 1.);
+  float lips = clamp(mA.g - mB.r*1.6, 0., 1.);
+  float chroma = max(max(src.r,src.g),src.b) - min(min(src.r,src.g),src.b);
+  float teeth = mB.r * smoothstep(0.30, 0.55, lum(src)) * (1. - smoothstep(0.12, 0.30, chroma));
 
   // ---- beauty ----
   if(uHasMask > 0.5){
@@ -66,11 +69,11 @@ void main(){
     // eyes
     c = mix(c, (c-0.5)*1.25+0.5+0.06, uEyeB*mB.g);
     // teeth
-    c = mix(c, sat(c*1.1+0.04, 0.35), uTeeth*mB.r);
+    c = mix(c, sat(c*1.08+0.05, 0.45), uTeeth*teeth);
     // ---- makeup ----
     float l = lum(c);
-    vec3 lip = uLipC * (l*1.15+0.15);
-    c = mix(c, lip, uLip*mA.g);
+    vec3 lip = uLipC * (l*1.4+0.08);          // multiply-style: keeps lip texture
+    c = mix(c, lip, uLip*lips*0.8);
     c = mix(c, c*(1.-uBlush*0.15) + uBlushC*uBlush*0.35*mC.r, mC.r*0.9);
     c = mix(c, uShadowC*(l*1.1+0.1), uShadow*mA.b*0.8);
     c = mix(c, c*0.45, uLiner*mC.b);     // liner+brows darken
@@ -119,7 +122,7 @@ void main(){
 const WARP_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o;
 uniform sampler2D uTex; uniform float uAspect;
-uniform int uCount; uniform vec2 uOpC[32]; uniform float uOpR[32]; uniform vec2 uOpD[32]; uniform vec2 uOpS[32];
+uniform int uCount; uniform vec2 uOpC[48]; uniform float uOpR[48]; uniform vec2 uOpD[48]; uniform vec2 uOpS[48];
 // crop/orient: uRot (0..3), uFlip, uStraight (rad), uZoom, uCrop (x,y,w,h)
 uniform float uRot, uFlip, uStraight, uZoom; uniform vec4 uCrop;
 void main(){
@@ -137,7 +140,7 @@ void main(){
   uv = d/vec2(uAspect,1.) + 0.5;
   // liquify (inverse mapping)
   vec2 p = uv;
-  for(int i=0;i<32;i++){ if(i>=uCount) break;
+  for(int i=0;i<48;i++){ if(i>=uCount) break;
     vec2 q = (p - uOpC[i]) * vec2(uAspect,1.);
     float dd = length(q)/uOpR[i];
     if(dd < 1.){
@@ -279,9 +282,9 @@ export class Renderer {
     gl.viewport(0, 0, outW, outH)
     this.bind(0, fbC.tex); gl.uniform1i(this.u(q, 'uTex'), 0)
     gl.uniform1f(this.u(q, 'uAspect'), W / H)
-    const n = Math.min(32, ops.length); gl.uniform1i(this.u(q, 'uCount'), n)
+    const n = Math.min(48, ops.length); gl.uniform1i(this.u(q, 'uCount'), n)
     if (n) {
-      const C = new Float32Array(64), R = new Float32Array(32), D = new Float32Array(64), S = new Float32Array(64)
+      const C = new Float32Array(96), R = new Float32Array(48), D = new Float32Array(96), S = new Float32Array(96)
       ops.slice(0, n).forEach((o, i) => { C[i * 2] = o.cx; C[i * 2 + 1] = o.cy; R[i] = o.r; D[i * 2] = o.dx; D[i * 2 + 1] = o.dy; S[i * 2] = o.sx; S[i * 2 + 1] = o.sy })
       gl.uniform2fv(this.u(q, 'uOpC'), C); gl.uniform1fv(this.u(q, 'uOpR'), R); gl.uniform2fv(this.u(q, 'uOpD'), D); gl.uniform2fv(this.u(q, 'uOpS'), S)
     }
