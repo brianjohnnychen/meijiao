@@ -1,9 +1,55 @@
-import type { EditState } from './types'
+import type { EditState, Face, Crop } from './types'
+import { drawHair } from './hair'
+import { healCanvas } from './heal'
+
+let healCache: { key: string; canvas: HTMLCanvasElement } | null = null
+
+/** Map a face from source-normalised space into the cropped view used by the overlay. */
+export function mapFacesToView(faces: Face[], crop: Crop): Face[] {
+  return faces.map(f => f.map(p => {
+    let x = p.x, y = p.y
+    if (crop.flipH) x = 1 - x
+    // Approximate 90° rotates for hair placement when user has rotated the crop
+    const rot = ((crop.rotate % 4) + 4) % 4
+    if (rot === 1) { const t = x; x = y; y = 1 - t }
+    else if (rot === 2) { x = 1 - x; y = 1 - y }
+    else if (rot === 3) { const t = x; x = 1 - y; y = t }
+    return {
+      x: crop.w > 1e-6 ? (x - crop.x) / crop.w : x,
+      y: crop.h > 1e-6 ? (y - crop.y) / crop.h : y,
+      z: p.z,
+    }
+  }))
+}
 
 /** Draw overlays in normalised coords onto ctx of size w×h. `base` is the rendered photo (for mosaic brush). */
-export function drawOverlay(ctx: CanvasRenderingContext2D, s: EditState, w: number, h: number, base?: CanvasImageSource, clear = true) {
+export function drawOverlay(
+  ctx: CanvasRenderingContext2D,
+  s: EditState,
+  w: number,
+  h: number,
+  base?: CanvasImageSource,
+  clear = true,
+  faces?: Face[] | null,
+) {
   const u = Math.min(w, h) / 1000 // unit: values stored relative to a 1000px short side
   if (clear) ctx.clearRect(0, 0, w, h)
+
+  // Spot heals — clone-stamp onto a temp buffer then draw (needs the GL photo as base)
+  if (s.heals.length && base) {
+    const key = `${w}x${h}:${s.heals.map(h => `${h.x.toFixed(3)},${h.y.toFixed(3)},${h.r.toFixed(3)}`).join(';')}`
+    if (!healCache || healCache.key !== key) {
+      healCache = { key, canvas: healCanvas(base, s.heals, w, h) }
+    }
+    ctx.drawImage(healCache.canvas, 0, 0)
+  }
+
+  // Hairstyle overlay (landmark-aligned silhouettes)
+  if (faces?.length && s.hair.id !== 'none' && s.hair.intensity > 0) {
+    const mapped = mapFacesToView(faces, s.crop)
+    drawHair(ctx, mapped, s.hair.id, s.hair.color, s.hair.intensity, w, h)
+  }
+
   // strokes
   for (const st of s.strokes) {
     if (st.points.length < 1) continue
@@ -69,10 +115,10 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, s: EditState, w: numb
 }
 
 /** Composite GL output + overlay into a new canvas at the GL canvas size. */
-export function composite(glCanvas: HTMLCanvasElement, s: EditState): HTMLCanvasElement {
+export function composite(glCanvas: HTMLCanvasElement, s: EditState, faces?: Face[] | null): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = glCanvas.width; c.height = glCanvas.height
   const x = c.getContext('2d')!
   x.drawImage(glCanvas, 0, 0)
-  drawOverlay(x, s, c.width, c.height, glCanvas, false)
+  drawOverlay(x, s, c.width, c.height, glCanvas, false, faces)
   return c
 }

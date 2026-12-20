@@ -1,7 +1,8 @@
 import { IDX } from './face'
-import type { Face, Reshape, Makeup } from './types'
+import type { Face, Reshape, Makeup, Slim, LiquifyStroke } from './types'
 
 export interface WarpOp { cx: number; cy: number; r: number; dx: number; dy: number; sx: number; sy: number } // all normalised to image; sx/sy = scale (1 = none)
+export const MAX_WARP_OPS = 64
 
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }, asp: number) => Math.hypot((a.x - b.x) * asp, a.y - b.y)
 const mid = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
@@ -69,7 +70,93 @@ export function reshapeOps(faces: Face[], r: Reshape, asp: number): WarpOp[] {
     // Lips fullness: vertical bloat
     scale(mouthC, mouthW * 0.75, 1 + k(r.lips) * 0.04, 1 + k(r.lips) * 0.28)
   }
-  return ops.slice(0, 48)
+  return ops.slice(0, MAX_WARP_OPS)
+}
+
+/** Auto face + body slimming from MediaPipe landmarks (and a torso heuristic below the chin). */
+export function slimOps(faces: Face[], slim: Slim, asp: number): WarpOp[] {
+  if (!slim.face && !slim.body) return []
+  const ops: WarpOp[] = []
+  // Face slim reuses reshape contour with the slim.face amount
+  if (slim.face) {
+    ops.push(...reshapeOps(faces, {
+      faceSlim: slim.face, jaw: slim.face * 0.35, chin: 0, forehead: 0,
+      noseSlim: 0, noseLen: 0, eyeSize: 0, eyeDist: 0, mouth: 0, lips: 0,
+    }, asp))
+  }
+  if (slim.body && faces.length) {
+    const f = faces[0]
+    const chin = f[IDX.chin], cheekL = f[IDX.cheekL], cheekR = f[IDX.cheekR]
+    const fw = Math.hypot((cheekL.x - cheekR.x) * asp, cheekL.y - cheekR.y) || 0.2
+    const midX = (chin.x + (cheekL.x + cheekR.x) / 2) / 2
+    const amt = (slim.body / 100) * 0.055
+    // Horizontal inward pushes at neck / shoulder / waist estimates below the face
+    const levels = [0.06, 0.16, 0.28, 0.42, 0.55]
+    const widths = [0.55, 0.85, 1.05, 0.95, 0.75]
+    for (let i = 0; i < levels.length; i++) {
+      const y = chin.y + levels[i]
+      if (y > 0.98) continue
+      const half = fw * widths[i]
+      const rad = fw * 0.28
+      const pull = amt * (0.7 + i * 0.12)
+      ops.push({ cx: midX - half, cy: y, r: rad, dx: pull * half / asp, dy: 0, sx: 1, sy: 1 })
+      ops.push({ cx: midX + half, cy: y, r: rad, dx: -pull * half / asp, dy: 0, sx: 1, sy: 1 })
+    }
+  }
+  return ops
+}
+
+/** Convert interactive liquify brush strokes into WarpOps. */
+export function liquifyOps(strokes: LiquifyStroke[], asp: number): WarpOp[] {
+  const ops: WarpOp[] = []
+  for (const st of strokes) {
+    if (st.points.length < 1) continue
+    const r = Math.max(0.02, st.size)
+    const k = (st.strength / 100) * 0.045
+    if (st.mode === 'pinch') {
+      for (const [x, y] of st.points) {
+        // Radial squeeze toward brush centre (body/jaw slimming)
+        ops.push({ cx: x, cy: y, r, dx: 0, dy: 0, sx: 1 - k * 2.2, sy: 1 - k * 0.6 })
+      }
+    } else {
+      // Push along stroke direction
+      for (let i = 1; i < st.points.length; i++) {
+        const [x0, y0] = st.points[i - 1], [x1, y1] = st.points[i]
+        const dx = x1 - x0, dy = y1 - y0
+        const len = Math.hypot(dx * asp, dy) || 1e-6
+        if (len < 0.002) continue
+        ops.push({
+          cx: x1, cy: y1, r,
+          dx: (dx / len) * k * r * asp,
+          dy: (dy / len) * k * r,
+          sx: 1, sy: 1,
+        })
+      }
+      if (st.points.length === 1) {
+        const [x, y] = st.points[0]
+        ops.push({ cx: x, cy: y, r, dx: 0, dy: 0, sx: 1 - k, sy: 1 - k * 0.4 })
+      }
+    }
+  }
+  return ops
+}
+
+/** Merge reshape + slim + liquify into a single WarpOp list capped at MAX_WARP_OPS. */
+export function combineWarpOps(
+  faces: Face[] | null,
+  reshape: Reshape,
+  slim: Slim,
+  liquify: LiquifyStroke[],
+  asp: number,
+): WarpOp[] {
+  const auto = faces?.length
+    ? [...reshapeOps(faces, reshape, asp), ...slimOps(faces, slim, asp)]
+    : slim.body || slim.face ? slimOps(faces ?? [], slim, asp) : reshapeOps([], reshape, asp)
+  const brush = liquifyOps(liquify, asp)
+  // Prefer keeping some brush ops even when auto reshape is dense
+  const brushBudget = Math.min(brush.length, Math.max(16, MAX_WARP_OPS - Math.min(auto.length, 40)))
+  const autoBudget = MAX_WARP_OPS - brushBudget
+  return [...auto.slice(0, autoBudget), ...brush.slice(0, brushBudget)].slice(0, MAX_WARP_OPS)
 }
 
 /** Draw feathered region masks for beauty/makeup into three RGB canvases.

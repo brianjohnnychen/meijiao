@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useEditor } from '../engine/useEditor'
-import { defaultState, type EditState, type Adjust, type Beauty, type Reshape, type Makeup } from '../engine/types'
+import { defaultState, hydrateState, type EditState, type Adjust, type Beauty, type Reshape, type Makeup, type LiquifyStroke } from '../engine/types'
 import { FILTERS, FILTER_CATS } from '../engine/filters'
+import { HAIR_STYLES, HAIR_CATS, HAIR_COLORS, findHair, type HairCat } from '../engine/hair'
+import { autoDetectBlemishes } from '../engine/heal'
 import { Slider, Swatch, Row, Chip, IconBtn, Toast, ColorRow } from '../components/ui'
 import { useT, useLang, type TKey } from '../lib/i18n'
 import { fileToBitmap, thumbOf, canvasToBlob, downloadOrShare, pickFiles } from '../lib/image'
@@ -10,9 +12,10 @@ import { takePending } from '../lib/pending'
 import { saveProject, loadOriginal } from '../lib/store'
 import { useUser } from '../lib/supabase'
 
-type Tool = 'g_adjust' | 'g_filter' | 'g_beauty' | 'g_reshape' | 'g_makeup' | 'g_crop' | 'g_blur' | 'g_text' | 'g_sticker' | 'g_draw' | 'g_frame'
+type Tool = 'g_adjust' | 'g_filter' | 'g_beauty' | 'g_reshape' | 'g_makeup' | 'g_crop' | 'g_blur' | 'g_text' | 'g_sticker' | 'g_draw' | 'g_frame' | 'g_slim' | 'g_heal' | 'g_hair'
 const TOOLS: { id: Tool; icon: string }[] = [
-  { id: 'g_beauty', icon: '✨' }, { id: 'g_reshape', icon: '🫧' }, { id: 'g_makeup', icon: '💄' }, { id: 'g_filter', icon: '🎞️' }, { id: 'g_adjust', icon: '🎚️' },
+  { id: 'g_beauty', icon: '✨' }, { id: 'g_slim', icon: '🫧' }, { id: 'g_heal', icon: '🩹' }, { id: 'g_hair', icon: '💇' },
+  { id: 'g_reshape', icon: '🪞' }, { id: 'g_makeup', icon: '💄' }, { id: 'g_filter', icon: '🎞️' }, { id: 'g_adjust', icon: '🎚️' },
   { id: 'g_crop', icon: '⌗' }, { id: 'g_blur', icon: '◐' }, { id: 'g_text', icon: 'T' }, { id: 'g_sticker', icon: '🧸' }, { id: 'g_draw', icon: '✏️' }, { id: 'g_frame', icon: '▣' },
 ]
 const ADJ: (keyof Adjust)[] = ['brightness', 'contrast', 'saturation', 'warmth', 'tint', 'highlights', 'shadows', 'sharpen', 'vignette', 'grain', 'fade']
@@ -25,6 +28,19 @@ const SHADOW_COLORS = ['#b57a6a', '#c9a27a', '#8e6e8d', '#c37c7f', '#7a6a5a', '#
 const EMOJI = ['❤️', '✨', '🌸', '🌷', '🎀', '🧸', '🍓', '🍒', '🍑', '🌈', '⭐', '💫', '🦋', '🐰', '🐻', '🎈', '🎉', '😂', '🥰', '😎', '🫶', '👑', '💕', '🧋', '🍰', '☁️', '🌙', '🔥', '💯', '🙈']
 const FONTS = ['"Noto Serif TC", serif', '-apple-system, "PingFang TC", sans-serif', '"Courier New", monospace', 'cursive', 'Impact, sans-serif']
 const RATIOS: [string, number | null][] = [['free', null], ['1:1', 1], ['4:5', 4 / 5], ['3:4', 3 / 4], ['9:16', 9 / 16], ['16:9', 16 / 9]]
+
+/** Convert view-normalised pointer coords → source-space for liquify WarpOps. */
+function viewToSrc(x: number, y: number, crop: EditState['crop']): [number, number] {
+  let ux = crop.x + x * crop.w
+  let uy = crop.y + y * crop.h
+  const rot = ((crop.rotate % 4) + 4) % 4
+  // Inverse of the approximate overlay mapping
+  if (rot === 1) { const t = ux; ux = 1 - uy; uy = t }
+  else if (rot === 2) { ux = 1 - ux; uy = 1 - uy }
+  else if (rot === 3) { const t = ux; ux = uy; uy = 1 - t }
+  if (crop.flipH) ux = 1 - ux
+  return [ux, uy]
+}
 
 export default function Editor() {
   const t = useT(); const [lang] = useLang(); const nav = useNavigate()
@@ -39,9 +55,18 @@ export default function Editor() {
   const cropStart = useRef(ed.state.crop)
   const [ratio, setRatio] = useState<number | null>(null)
   const [drawColor, setDrawColor] = useState('#f3b3a6'); const [drawW, setDrawW] = useState(24); const [mosaic, setMosaic] = useState(false)
+  // slim / heal / hair local UI state
+  const [slimSub, setSlimSub] = useState<'face' | 'body' | 'brush'>('face')
+  const [liqMode, setLiqMode] = useState<'push' | 'pinch'>('pinch')
+  const [liqSize, setLiqSize] = useState(8) // % of min side → 0.02..0.2
+  const [liqStrength, setLiqStrength] = useState(55)
+  const [healR, setHealR] = useState(2.2) // % of min side
+  const [hairCat, setHairCat] = useState<HairCat>('popular')
   const wrap = useRef<HTMLDivElement>(null); const [box, setBox] = useState({ w: 0, h: 0 })
   const originalRef = useRef<Blob | null>(null)
   const savedRef = useRef<string>('')
+  const brushCursor = useRef<{ x: number; y: number; visible: boolean }>({ x: 0.5, y: 0.5, visible: false })
+  const [, bumpCursor] = useState(0)
   const isDirty = () => JSON.stringify(ed.state) !== savedRef.current
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(null), 1600) }
 
@@ -56,8 +81,10 @@ export default function Editor() {
       originalRef.current = file
       await ed.load(await fileToBitmap(file))
       const st = p?.project?.state as Partial<EditState> | undefined
-      if (p?.project?.kind === 'edit' && st && st.adjust) { const d = defaultState(); const merged = { ...d, ...st, adjust: { ...d.adjust, ...st.adjust }, beauty: { ...d.beauty, ...st.beauty }, reshape: { ...d.reshape, ...st.reshape }, makeup: { ...d.makeup, ...st.makeup }, crop: { ...d.crop, ...st.crop }, blur: { ...d.blur, ...st.blur }, frame: { ...d.frame, ...st.frame } }; ed.commit(merged); savedRef.current = JSON.stringify(merged) }
-      else savedRef.current = JSON.stringify(defaultState())
+      if (p?.project?.kind === 'edit' && st && st.adjust) {
+        const merged = hydrateState(st)
+        ed.commit(merged); savedRef.current = JSON.stringify(merged)
+      } else savedRef.current = JSON.stringify(defaultState())
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -71,7 +98,7 @@ export default function Editor() {
   useEffect(() => { if (box.w) ed.setMaxSide(Math.round(Math.max(box.w, box.h) * Math.min(2, devicePixelRatio))) }, [box.w, box.h]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- faces on demand ----
-  const needsFace = tool === 'g_beauty' || tool === 'g_reshape' || tool === 'g_makeup' || (tool === 'g_blur' && ed.state.blur.mode === 'portrait')
+  const needsFace = tool === 'g_beauty' || tool === 'g_reshape' || tool === 'g_makeup' || tool === 'g_slim' || tool === 'g_hair' || (tool === 'g_blur' && ed.state.blur.mode === 'portrait')
   useEffect(() => { if (needsFace && ed.loaded) ed.ensureFaces() }, [needsFace, ed.loaded]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- crop mode ----
@@ -89,31 +116,76 @@ export default function Editor() {
     onCommit: (v: number) => upd({ [group]: { ...S[group], [key]: v } } as Partial<EditState>, true),
   })
 
-  // ---- pointer handling on canvas (move items, draw, blur centre, crop) ----
+  // ---- pointer handling on canvas ----
   const ptr = useRef<{ id: string | null; sx: number; sy: number; ox: number; oy: number } | null>(null)
+  const dragHeals = useRef(S.heals)
+  const dragLiquify = useRef(S.liquify)
   const toNorm = (e: RPE) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height } }
   const onDown = (e: RPE) => {
     const { x, y } = toNorm(e); (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+    brushCursor.current = { x, y, visible: (tool === 'g_slim' && slimSub === 'brush') || tool === 'g_heal' }; bumpCursor(n => n + 1)
+
+    if (tool === 'g_heal') {
+      const stamp = { x, y, r: healR / 100 }
+      dragHeals.current = [...S.heals, stamp]
+      ed.preview({ ...S, heals: dragHeals.current })
+      ptr.current = { id: 'heal', sx: x, sy: y, ox: 0, oy: 0 }
+      return
+    }
+    if (tool === 'g_slim' && slimSub === 'brush') {
+      const [sx, sy] = viewToSrc(x, y, S.crop)
+      const stroke: LiquifyStroke = { mode: liqMode, size: liqSize / 100, strength: liqStrength, points: [[sx, sy]] }
+      dragLiquify.current = [...S.liquify, stroke]
+      ed.preview({ ...S, liquify: dragLiquify.current })
+      ptr.current = { id: 'liquify', sx: x, sy: y, ox: 0, oy: 0 }
+      return
+    }
     if (tool === 'g_draw') { ed.commit({ ...S, strokes: [...S.strokes, { color: drawColor, width: drawW, mosaic, points: [[x, y]] }] }); ptr.current = { id: 'draw', sx: x, sy: y, ox: 0, oy: 0 }; return }
     if (tool === 'g_blur' && (S.blur.mode === 'radial' || S.blur.mode === 'linear')) { upd({ blur: { ...S.blur, cx: x, cy: y } }); ptr.current = { id: 'blur', sx: x, sy: y, ox: 0, oy: 0 }; return }
     if (tool === 'g_text' || tool === 'g_sticker') {
       const items = tool === 'g_text' ? S.texts : S.stickers
       let best: string | null = null, bd = 1e9
-      const u = 1 / 1000 // item sizes are relative to a 1000px short side; convert to normalised radius
+      const u = 1 / 1000
       for (const it of items) { const rad = Math.max(0.08, ('size' in it ? it.size : 80) * u * 0.7); const d = Math.hypot((it.x - x) * fit.w / fit.h, it.y - y); if (d < rad && d < bd) { bd = d; best = it.id } }
       const id = best ?? sel; if (!id) return
       setSel(id); const it = items.find(i => i.id === id)!; ptr.current = { id, sx: x, sy: y, ox: it.x, oy: it.y }
     }
   }
   const onMove = (e: RPE) => {
-    const p = ptr.current; if (!p) return; const { x, y } = toNorm(e)
+    const { x, y } = toNorm(e)
+    if ((tool === 'g_slim' && slimSub === 'brush') || tool === 'g_heal') {
+      brushCursor.current = { x, y, visible: true }; bumpCursor(n => n + 1)
+    }
+    const p = ptr.current; if (!p) return
+    if (p.id === 'heal') {
+      const last = dragHeals.current[dragHeals.current.length - 1]
+      if (!last || Math.hypot(last.x - x, last.y - y) > healR / 100 * 0.55) {
+        dragHeals.current = [...dragHeals.current, { x, y, r: healR / 100 }]
+        ed.preview({ ...S, heals: dragHeals.current })
+      }
+      return
+    }
+    if (p.id === 'liquify') {
+      const [sx, sy] = viewToSrc(x, y, S.crop)
+      const strokes = dragLiquify.current.slice()
+      const cur = strokes[strokes.length - 1]
+      strokes[strokes.length - 1] = { ...cur, points: [...cur.points, [sx, sy] as [number, number]] }
+      dragLiquify.current = strokes
+      ed.preview({ ...S, liquify: strokes })
+      return
+    }
     if (p.id === 'draw') { const st = [...S.strokes]; const last = { ...st[st.length - 1] }; last.points = [...last.points, [x, y]]; st[st.length - 1] = last; ed.preview({ ...S, strokes: st }); return }
     if (p.id === 'blur') { upd({ blur: { ...S.blur, cx: x, cy: y } }); return }
     const nx = p.ox + (x - p.sx), ny = p.oy + (y - p.sy)
     if (tool === 'g_text') upd({ texts: S.texts.map(i => i.id === p.id ? { ...i, x: nx, y: ny } : i) })
     else upd({ stickers: S.stickers.map(i => i.id === p.id ? { ...i, x: nx, y: ny } : i) })
   }
-  const onUp = () => { if (ptr.current && ptr.current.id !== 'draw') ed.commit(S); ptr.current = null }
+  const onUp = () => {
+    if (ptr.current?.id === 'heal') ed.commit({ ...S, heals: dragHeals.current })
+    else if (ptr.current?.id === 'liquify') ed.commit({ ...S, liquify: dragLiquify.current })
+    else if (ptr.current && ptr.current.id !== 'draw') ed.commit(S)
+    ptr.current = null
+  }
 
   // ---- crop box drag ----
   const cropPtr = useRef<{ mode: string; sx: number; sy: number; c: typeof cropDraft } | null>(null)
@@ -151,7 +223,17 @@ export default function Editor() {
   }
   const doExport = async () => { say(t('exporting')); await new Promise(r => setTimeout(r, 30)); const c = ed.exportCanvas(2400); if (!c) return; const ok = await downloadOrShare(await canvasToBlob(c, 'image/jpeg', 0.9), `meijiao-${Date.now()}.jpg`); setToast(null); if (ok) say(t('exported')) }
 
+  const doAutoHeal = () => {
+    const gl = ed.glRef.current; if (!gl || !gl.width) return
+    const found = autoDetectBlemishes(gl, gl.width, gl.height, 10)
+    if (!found.length) { say(lang === 'zh' ? '沒有偵測到明顯痘斑' : 'No spots found'); return }
+    ed.commit({ ...S, heals: [...S.heals, ...found] })
+    say(lang === 'zh' ? `已標記 ${found.length} 處` : `Marked ${found.length}`)
+  }
+
   const faceNote = (ed.faceStatus === 'loading' ? t('loadingModel') : ed.faceStatus === 'none' ? t('noFace') : ed.faceStatus === 'error' ? `Beauty engine error: ${ed.faceError}` : ed.faceStatus === 'done' ? `${ed.faces?.length} ${lang === 'zh' ? '張臉' : 'face(s)'}` : null)
+  const brushR = tool === 'g_heal' ? healR / 100 : liqSize / 100
+  const showBrush = brushCursor.current.visible && (tool === 'g_heal' || (tool === 'g_slim' && slimSub === 'brush'))
 
   return (
     <div className="h-full flex flex-col bg-ink">
@@ -171,6 +253,10 @@ export default function Editor() {
         <div className="relative touch-none" style={{ width: fit.w, height: fit.h }} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <canvas ref={ed.glRef} className="absolute inset-0 w-full h-full" />
           <canvas ref={ed.ovRef} className="absolute inset-0 w-full h-full pointer-events-none" />
+          {showBrush && fit.w > 0 && (
+            <div className="absolute rounded-full border-2 border-cream/80 pointer-events-none -translate-x-1/2 -translate-y-1/2"
+              style={{ left: `${brushCursor.current.x * 100}%`, top: `${brushCursor.current.y * 100}%`, width: brushR * 2 * Math.min(fit.w, fit.h), height: brushR * 2 * Math.min(fit.w, fit.h) }} />
+          )}
           {tool === 'g_crop' && fit.w > 0 && (
             <div className="absolute inset-0" onPointerMove={cropMove} onPointerUp={() => cropPtr.current = null}>
               <div className="absolute inset-0 bg-black/60" style={{ clipPath: `polygon(0 0,100% 0,100% 100%,0 100%,0 0,${cropDraft.x * 100}% ${cropDraft.y * 100}%,${cropDraft.x * 100}% ${(cropDraft.y + cropDraft.h) * 100}%,${(cropDraft.x + cropDraft.w) * 100}% ${(cropDraft.y + cropDraft.h) * 100}%,${(cropDraft.x + cropDraft.w) * 100}% ${cropDraft.y * 100}%,${cropDraft.x * 100}% ${cropDraft.y * 100}%)` }} />
@@ -207,6 +293,62 @@ export default function Editor() {
           {tool === 'g_beauty' && <>
             <Slider label={t(sub as TKey)} min={0} {...num('beauty', (BEAUTY.includes(sub as keyof Beauty) ? sub : 'smooth') as keyof Beauty)} />
             <Row>{BEAUTY.map(k => <Swatch key={k} icon={ICON_BEAUTY[k]} label={t(k)} active={sub === k} dot={S.beauty[k] !== 0} onClick={() => setSub(k)} />)}</Row>
+          </>}
+          {tool === 'g_slim' && <>
+            {slimSub === 'face' && <Slider label={t('slimFace')} min={0} max={100} value={S.slim.face} onChange={v => upd({ slim: { ...S.slim, face: v } })} onCommit={v => upd({ slim: { ...S.slim, face: v } }, true)} />}
+            {slimSub === 'body' && <Slider label={t('slimBody')} min={0} max={100} value={S.slim.body} onChange={v => upd({ slim: { ...S.slim, body: v } })} onCommit={v => upd({ slim: { ...S.slim, body: v } }, true)} />}
+            {slimSub === 'brush' && <>
+              <Slider label={t('brushSize')} min={3} max={20} value={liqSize} onChange={setLiqSize} format={v => `${v}`} />
+              <Slider label={t('brushStrength')} min={10} max={100} value={liqStrength} onChange={setLiqStrength} />
+              <div className="px-5 text-[11px] text-fog pb-1">{t('slimHint')}</div>
+            </>}
+            <Row>
+              <Swatch icon="🫧" label={t('slimFace')} active={slimSub === 'face'} dot={S.slim.face > 0} onClick={() => setSlimSub('face')} />
+              <Swatch icon="🧍" label={t('slimBody')} active={slimSub === 'body'} dot={S.slim.body > 0} onClick={() => setSlimSub('body')} />
+              <Swatch icon="✍" label={t('liquifyBrush')} active={slimSub === 'brush'} dot={S.liquify.length > 0} onClick={() => setSlimSub('brush')} />
+            </Row>
+            {slimSub === 'brush' ? (
+              <Row>
+                <Chip active={liqMode === 'pinch'} onClick={() => setLiqMode('pinch')}>{t('pinchMode')}</Chip>
+                <Chip active={liqMode === 'push'} onClick={() => setLiqMode('push')}>{t('pushMode')}</Chip>
+                <Chip onClick={() => ed.commit({ ...S, liquify: S.liquify.slice(0, -1) })}>{t('undo')}</Chip>
+                <Chip onClick={() => ed.commit({ ...S, liquify: [], slim: { face: 0, body: 0 } })}>{t('reset')}</Chip>
+              </Row>
+            ) : (
+              <Row><Chip onClick={() => ed.commit({ ...S, slim: { face: 0, body: 0 } })}>{t('reset')}</Chip></Row>
+            )}
+          </>}
+          {tool === 'g_heal' && <>
+            <Slider label={t('healStrength')} min={1} max={8} step={0.1} value={healR} onChange={setHealR} format={v => v.toFixed(1)} />
+            <div className="px-5 text-[11px] text-fog pb-1">{t('healHint')}</div>
+            <Row>
+              <Swatch icon="🩹" label={t('healTap')} active dot={S.heals.length > 0} onClick={() => {}} />
+              <Chip onClick={doAutoHeal}>{t('autoHeal')}</Chip>
+              <Chip onClick={() => ed.commit({ ...S, heals: S.heals.slice(0, -1) })}>{t('undo')}</Chip>
+              <Chip onClick={() => ed.commit({ ...S, heals: [] })}>{t('reset')}</Chip>
+            </Row>
+          </>}
+          {tool === 'g_hair' && <>
+            {S.hair.id !== 'none' && <Slider label={t('hairIntensity')} min={0} max={100} value={S.hair.intensity} onChange={v => upd({ hair: { ...S.hair, intensity: v } })} onCommit={v => upd({ hair: { ...S.hair, intensity: v } }, true)} />}
+            {S.hair.id !== 'none' && <ColorRow colors={HAIR_COLORS} value={S.hair.color} onChange={c => upd({ hair: { ...S.hair, color: c } }, true)} />}
+            <div className="px-5 text-[11px] text-fog pb-1">{t('hairHint')}</div>
+            <Row className="pt-1">
+              <Chip active={S.hair.id === 'none'} onClick={() => ed.commit({ ...S, hair: { ...S.hair, id: 'none' } })}>{t('hairNone')}</Chip>
+              {HAIR_CATS.map(c => <Chip key={c.id} active={hairCat === c.id} onClick={() => setHairCat(c.id)}>{lang === 'zh' ? c.zh : c.en}</Chip>)}
+            </Row>
+            <Row>
+              {HAIR_STYLES.filter(h => h.cat === hairCat).map(h => (
+                <Swatch key={h.id}
+                  icon={<span className="w-8 h-8 rounded-full border border-line" style={{ background: `linear-gradient(145deg, ${h.color} 40%, #6b4423)` }} />}
+                  label={h.name[lang === 'zh' ? 0 : 1]}
+                  active={S.hair.id === h.id}
+                  onClick={() => {
+                    const preset = findHair(h.id)
+                    ed.commit({ ...S, hair: { id: h.id, intensity: S.hair.intensity || 70, color: S.hair.id === 'none' ? (preset?.color ?? h.color) : S.hair.color } })
+                  }}
+                />
+              ))}
+            </Row>
           </>}
           {tool === 'g_reshape' && <>
             <Slider label={t(sub as TKey)} {...num('reshape', (RESHAPE.includes(sub as keyof Reshape) ? sub : 'faceSlim') as keyof Reshape)} />
@@ -271,7 +413,7 @@ export default function Editor() {
         </div>
         {/* ---- tool tabs (the palette) ---- */}
         <div className="flex gap-0 overflow-x-auto no-scrollbar px-2 py-2 border-t border-line">
-          {TOOLS.map(tl => <button key={tl.id} onClick={() => { setTool(tl.id); setSel(null); setSub(tl.id === 'g_adjust' ? 'brightness' : tl.id === 'g_beauty' ? 'smooth' : tl.id === 'g_reshape' ? 'faceSlim' : tl.id === 'g_makeup' ? 'lipstick' : sub) }}
+          {TOOLS.map(tl => <button key={tl.id} onClick={() => { setTool(tl.id); setSel(null); setSub(tl.id === 'g_adjust' ? 'brightness' : tl.id === 'g_beauty' ? 'smooth' : tl.id === 'g_reshape' ? 'faceSlim' : tl.id === 'g_makeup' ? 'lipstick' : sub); brushCursor.current.visible = false }}
             className={`shrink-0 flex flex-col items-center gap-1 w-[64px] py-1 ${tool === tl.id ? 'text-blush' : 'text-fog'}`}>
             <span className="text-xl leading-none">{tl.icon}</span><span className="text-[11px]">{t(tl.id)}</span>
           </button>)}
