@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { defaultState, type EditState, type Face } from './types'
 import { Renderer } from './gl'
-import { reshapeOps, buildMasks, type WarpOp } from './facegeom'
+import { combineWarpOps, buildMasks, type WarpOp } from './facegeom'
 import { detectFaces } from './face'
 import { drawOverlay, composite } from './overlay'
 
@@ -19,6 +19,7 @@ export function useEditor() {
   const [loaded, setLoaded] = useState(false)
   const [showOriginal, setShowOriginal] = useState(false)
   const stateRef = useRef(state); stateRef.current = state
+  const facesRef = useRef(faces); facesRef.current = faces
   const maxSideRef = useRef(1200)
   const viewFullRef = useRef(false) // crop mode: show whole oriented image
 
@@ -33,7 +34,7 @@ export function useEditor() {
     setLoaded(true)
   }, [])
 
-  // --- faces (lazy: only when a beauty/reshape/makeup tool is opened) ---
+  // --- faces (lazy: only when a beauty/reshape/makeup/slim/hair tool is opened) ---
   const ensureFaces = useCallback(async () => {
     if (faces || faceStatus === 'loading' || !srcRef.current) return
     setFaceStatus('loading')
@@ -46,9 +47,10 @@ export function useEditor() {
 
   const ops: WarpOp[] = useMemo(() => {
     const r = rendererRef.current
-    if (!faces?.length || !r) return []
-    return reshapeOps(faces, state.reshape, r.srcW / r.srcH)
-  }, [faces, state.reshape])
+    if (!r) return []
+    const asp = r.srcW / r.srcH
+    return combineWarpOps(faces, state.reshape, state.slim, state.liquify, asp)
+  }, [faces, state.reshape, state.slim, state.liquify])
 
   // rebuild masks when faces or contour toggle change
   const contourOn = state.makeup.contour > 0
@@ -76,13 +78,16 @@ export function useEditor() {
       if (ovRef.current) {
         const ov = ovRef.current
         if (ov.width !== w || ov.height !== h) { ov.width = w; ov.height = h }
-        drawOverlay(ov.getContext('2d')!, showOriginal ? { ...s, texts: [], stickers: [], strokes: [] } : s, w, h, r.canvas)
+        const ovState = showOriginal
+          ? { ...s, texts: [], stickers: [], strokes: [], heals: [], hair: { ...s.hair, id: 'none' }, liquify: [] }
+          : s
+        drawOverlay(ov.getContext('2d')!, ovState, w, h, r.canvas, true, showOriginal ? null : facesRef.current)
       }
       setViewSize(v => (v.w === w && v.h === h) ? v : { w, h })
     })
   }, [loaded, showOriginal])
   const opsRef = useRef(ops); opsRef.current = ops
-  useEffect(() => { scheduleRender() }, [state, ops, scheduleRender, showOriginal])
+  useEffect(() => { scheduleRender() }, [state, ops, scheduleRender, showOriginal, faces])
 
   // --- state + history ---
   const commit = useCallback((next: EditState) => {
@@ -107,7 +112,7 @@ export function useEditor() {
     const r = rendererRef.current; if (!r) return null
     const { w, h } = r.outputSize(stateRef.current, maxSide)
     r.render(stateRef.current, opsRef.current, w, h)
-    const out = composite(r.canvas, stateRef.current)
+    const out = composite(r.canvas, stateRef.current, facesRef.current)
     scheduleRender() // restore preview size
     return out
   }, [scheduleRender])

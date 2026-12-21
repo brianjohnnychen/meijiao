@@ -25,6 +25,7 @@ const dict = {
   // tool groups
   g_adjust: ['調整', 'Adjust'], g_filter: ['濾鏡', 'Filters'], g_beauty: ['美顏', 'Beauty'], g_reshape: ['塑形', 'Reshape'], g_makeup: ['美妝', 'Makeup'],
   g_crop: ['裁剪', 'Crop'], g_text: ['文字', 'Text'], g_sticker: ['貼紙', 'Stickers'], g_frame: ['邊框', 'Frame'], g_blur: ['虛化', 'Blur'], g_draw: ['塗鴉', 'Doodle'],
+  g_slim: ['瘦臉瘦身', 'Slim'], g_heal: ['消除痘斑', 'Heal spots'], g_hair: ['髮型', 'Hairstyle'],
   // adjust
   brightness: ['亮度', 'Brightness'], contrast: ['對比', 'Contrast'], saturation: ['飽和', 'Saturation'], warmth: ['色溫', 'Warmth'], tint: ['色調', 'Tint'],
   highlights: ['亮部', 'Highlights'], shadows: ['暗部', 'Shadows'], sharpen: ['銳化', 'Sharpen'], vignette: ['暗角', 'Vignette'], grain: ['顆粒', 'Grain'], fade: ['褪色', 'Fade'],
@@ -52,6 +53,18 @@ const dict = {
   cloudOff: ['此版本未設定雲端同步。', 'Cloud sync is not configured on this build.'],
   // filters categories
   f_film: ['底片', 'Film'], f_ccd: ['CCD', 'Digicam'], f_portrait: ['人像', 'Portrait'], f_food: ['美食', 'Food'], f_land: ['風景', 'Landscape'], f_bw: ['黑白', 'B&W'], f_vintage: ['復古', 'Vintage'], f_none: ['原圖', 'Original'],
+  // slim / liquify
+  slimFace: ['瘦臉', 'Face slim'], slimBody: ['瘦身', 'Body slim'], liquifyBrush: ['塑形筆', 'Liquify'],
+  pushMode: ['推移', 'Push'], pinchMode: ['擠壓', 'Pinch'], brushSize: ['筆刷大小', 'Brush size'], brushStrength: ['強度', 'Strength'],
+  slimHint: ['拖曳擠壓腰線、手臂或下顎', 'Drag to slim waist, arms, or jaw'],
+  // heal
+  healTap: ['點選消除', 'Tap to heal'], healBrush: ['消除筆', 'Heal brush'], autoHeal: ['自動偵測', 'Auto detect'],
+  healHint: ['點痘斑或拖曳塗抹消除', 'Tap spots or brush to heal'], healStrength: ['範圍', 'Size'],
+  // hair
+  hairNone: ['原髮型', 'Original'], hairColor: ['髮色', 'Hair color'], hairIntensity: ['自然度', 'Blend'],
+  hairHint: ['選擇髮型預覽（裝置端疊加，免付費）', 'Pick a style preview (on-device overlay, free)'],
+  hairPopular: ['超人氣', 'Popular'], hairTexture: ['髮質', 'Texture'], hairBangs: ['瀏海', 'Bangs'],
+  hairCurly: ['捲髮', 'Curly'], hairStraight: ['直髮', 'Straight'], hairShort: ['短髮', 'Short'],
 } as const
 
 export type TKey = keyof typeof dict

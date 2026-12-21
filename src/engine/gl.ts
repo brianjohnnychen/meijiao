@@ -1,7 +1,6 @@
 import type { EditState } from './types'
-import type { WarpOp } from './facegeom'
+import { MAX_WARP_OPS, type WarpOp, hexToRgb } from './facegeom'
 import { findFilter } from './filters'
-import { hexToRgb } from './facegeom'
 
 const VS = `#version 300 es
 in vec2 aPos; out vec2 vUv;
@@ -122,7 +121,7 @@ void main(){
 const WARP_FS = `#version 300 es
 precision highp float; in vec2 vUv; out vec4 o;
 uniform sampler2D uTex; uniform float uAspect;
-uniform int uCount; uniform vec2 uOpC[48]; uniform float uOpR[48]; uniform vec2 uOpD[48]; uniform vec2 uOpS[48];
+uniform int uCount; uniform vec2 uOpC[64]; uniform float uOpR[64]; uniform vec2 uOpD[64]; uniform vec2 uOpS[64];
 // crop/orient: uRot (0..3), uFlip, uStraight (rad), uZoom, uCrop (x,y,w,h)
 uniform float uRot, uFlip, uStraight, uZoom; uniform vec4 uCrop;
 void main(){
@@ -140,7 +139,7 @@ void main(){
   uv = d/vec2(uAspect,1.) + 0.5;
   // liquify (inverse mapping)
   vec2 p = uv;
-  for(int i=0;i<48;i++){ if(i>=uCount) break;
+  for(int i=0;i<64;i++){ if(i>=uCount) break;
     vec2 q = (p - uOpC[i]) * vec2(uAspect,1.);
     float dd = length(q)/uOpR[i];
     if(dd < 1.){
@@ -282,9 +281,9 @@ export class Renderer {
     gl.viewport(0, 0, outW, outH)
     this.bind(0, fbC.tex); gl.uniform1i(this.u(q, 'uTex'), 0)
     gl.uniform1f(this.u(q, 'uAspect'), W / H)
-    const n = Math.min(48, ops.length); gl.uniform1i(this.u(q, 'uCount'), n)
+    const n = Math.min(MAX_WARP_OPS, ops.length); gl.uniform1i(this.u(q, 'uCount'), n)
     if (n) {
-      const C = new Float32Array(96), R = new Float32Array(48), D = new Float32Array(96), S = new Float32Array(96)
+      const C = new Float32Array(MAX_WARP_OPS * 2), R = new Float32Array(MAX_WARP_OPS), D = new Float32Array(MAX_WARP_OPS * 2), S = new Float32Array(MAX_WARP_OPS * 2)
       ops.slice(0, n).forEach((o, i) => { C[i * 2] = o.cx; C[i * 2 + 1] = o.cy; R[i] = o.r; D[i * 2] = o.dx; D[i * 2 + 1] = o.dy; S[i * 2] = o.sx; S[i * 2 + 1] = o.sy })
       gl.uniform2fv(this.u(q, 'uOpC'), C); gl.uniform1fv(this.u(q, 'uOpR'), R); gl.uniform2fv(this.u(q, 'uOpD'), D); gl.uniform2fv(this.u(q, 'uOpS'), S)
     }
