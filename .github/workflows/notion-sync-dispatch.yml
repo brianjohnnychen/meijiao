@@ -1,0 +1,45 @@
+# Ready-to-add caller for other brianjohnnychen repos.
+# Copy to .github/workflows/notion-sync-dispatch.yml in the source repo.
+# Do not add this file to meteor-ops .github/workflows.
+#
+# Real-time dispatch needs METEOR_OPS_DISPATCH_TOKEN on the source repo:
+# a fine-grained PAT that can send repository_dispatch to brianjohnnychen/meteor-ops.
+# If the secret is absent, this workflow exits 0 and the daily meteor-ops
+# reconciliation is the fallback.
+name: notion-sync-dispatch
+
+on:
+  pull_request:
+    types: [opened, closed, reopened]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send pr-event to meteor-ops
+        env:
+          DISPATCH_TOKEN: ${{ secrets.METEOR_OPS_DISPATCH_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          ACTION: ${{ github.event.action }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "METEOR_OPS_DISPATCH_TOKEN is not set; skipping real-time dispatch."
+            echo "meteor-ops daily reconciliation remains the no-new-secret fallback."
+            exit 0
+          fi
+          payload=$(jq -cn \
+            --arg repo "$REPO" \
+            --argjson pr "$PR" \
+            --arg action "$ACTION" \
+            '{event_type: "pr-event", client_payload: {repo: $repo, pr: $pr, action: $action}}')
+          curl -fsS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/brianjohnnychen/meteor-ops/dispatches \
+            -d "$payload"
+          echo "Dispatched ${REPO}#${PR} (${ACTION}) to meteor-ops."
